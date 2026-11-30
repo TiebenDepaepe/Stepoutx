@@ -80,6 +80,20 @@ export interface Inschrijving {
   akkoord_privacy?: boolean | null;
   akkoord_aanvraag?: boolean | null;
   akkoord_prijs?: string | null;
+
+  // Bevestigings- & betalingssysteem
+  betaling_status?: BetalingStatus | null;
+  totaal_bedrag?: number | null;
+  betaald_bedrag?: number | null;
+  betaaldatum?: string | null;
+  mollie_transactienummer?: string | null;
+  uiterste_bevestigingsdatum?: string | null;
+  uiterste_resterende_betaaldatum?: string | null;
+  bevestiging_voorwaarden_akkoord?: boolean | null;
+  bevestiging_voorwaarden_datum?: string | null;
+  bevestiging_voorwaarden_versie?: string | null;
+  bevestiging_voorwaarden_naam?: string | null;
+  gekozen_betaaloptie?: 'voorschot' | 'volledig' | null;
   
   // Admin fields (optional - for future use)
   status?: 'nieuw' | 'beoordeeld' | 'goedgekeurd' | 'afgewezen';
@@ -87,6 +101,34 @@ export interface Inschrijving {
   toegewezen_reis?: string | null;
   wachtrij_reis?: string | null;
   beoordeling_kleur?: 'groen' | 'oranje' | 'rood' | null;
+}
+
+export type BetalingStatus =
+  | 'Wacht op bevestiging'
+  | 'Algemene voorwaarden aanvaard'
+  | 'Voorschot betaald'
+  | 'Volledig betaald'
+  | 'Betaaltermijn verstreken'
+  | 'Betaling mislukt';
+
+export interface DeelnemerBevestigingLookup {
+  found: boolean;
+  id?: string;
+  naam?: string;
+  toegewezen_reis?: string;
+  expeditie_datum?: string;
+  totaal_bedrag?: number;
+  betaald_bedrag?: number;
+  openstaand_bedrag?: number;
+  betaling_status?: BetalingStatus;
+  betaaldatum?: string | null;
+  mollie_transactienummer?: string | null;
+  uiterste_bevestigingsdatum?: string;
+  uiterste_resterende_betaaldatum?: string | null;
+  bevestiging_voorwaarden_akkoord?: boolean;
+  bevestiging_voorwaarden_datum?: string | null;
+  bevestiging_voorwaarden_versie?: string | null;
+  gekozen_betaaloptie?: 'voorschot' | 'volledig' | null;
 }
 
 // For displaying in the admin list - derived from Inschrijving

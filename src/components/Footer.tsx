@@ -1,4 +1,4 @@
-import { Youtube, Instagram } from 'lucide-react';
+import { Youtube, Instagram, CheckCircle2, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 declare global {
@@ -22,6 +22,31 @@ export default function Footer() {
   return (
     <footer className="bg-mint py-12 md:py-16 border-t border-charcoal/10">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Call-to-action balk: Ik bevestig mijn reis */}
+        <div className="mb-10 p-6 sm:p-8 rounded-3xl bg-white/90 border border-[#1F4E37]/15 shadow-soft flex flex-col sm:flex-row items-center justify-between gap-5">
+          <div className="text-center sm:text-left">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-mint text-[#1F4E37] text-xs font-bold mb-2">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              GESELECTEERD VOOR EEN EXPEDITIE?
+            </span>
+            <h3 className="text-xl sm:text-2xl font-display font-bold text-charcoal">
+              Bevestig jouw deelname aan PlotTwist
+            </h3>
+            <p className="text-xs sm:text-sm text-charcoal/70 mt-1">
+              Ben je ingedeeld in een expeditie? Bevestig hier je plek en breng je voorschot of volledige betaling in orde.
+            </p>
+          </div>
+
+          <Link
+            to="/bevestig"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white font-display font-bold text-base sm:text-lg shadow-md hover:shadow-lg transition-all shrink-0 group"
+          >
+            <span>Ik bevestig mijn reis</span>
+            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+          </Link>
+        </div>
+
         <div className="flex flex-col md:flex-row items-center justify-between gap-8">
           {/* Logo and Copyright */}
           <div className="flex flex-col items-center md:items-start gap-4">

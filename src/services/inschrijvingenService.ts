@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Inschrijving } from '@/types/inschrijving';
+import type { Inschrijving, BetalingStatus, DeelnemerBevestigingLookup } from '@/types/inschrijving';
 
 const TABLE_NAME = 'inschrijvingen';
 const STORAGE_BUCKET = 'uploads';
@@ -393,3 +393,231 @@ export function getStatusColor(status: NonNullable<Inschrijving['status']>): str
   };
   return colors[status];
 }
+
+export const BETALING_STATUSSEN: BetalingStatus[] = [
+  'Wacht op bevestiging',
+  'Algemene voorwaarden aanvaard',
+  'Voorschot betaald',
+  'Volledig betaald',
+  'Betaaltermijn verstreken',
+  'Betaling mislukt',
+];
+
+export function getBetalingStatusColor(status?: BetalingStatus | string | null): string {
+  switch (status) {
+    case 'Volledig betaald':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+    case 'Voorschot betaald':
+      return 'bg-green-100 text-green-800 border-green-300';
+    case 'Algemene voorwaarden aanvaard':
+      return 'bg-sky-100 text-sky-800 border-sky-300';
+    case 'Betaaltermijn verstreken':
+      return 'bg-amber-100 text-amber-900 border-amber-300';
+    case 'Betaling mislukt':
+      return 'bg-red-100 text-red-800 border-red-300';
+    case 'Wacht op bevestiging':
+    default:
+      return 'bg-gray-100 text-gray-700 border-gray-200';
+  }
+}
+
+/**
+ * Berekent automatisch de uiterste betaaldatum voor het resterende bedrag
+ * (2 maanden vóór aanvang van de expeditie).
+ */
+export function calculateDefaultRemainingPaymentDate(expeditieDatum?: string | null): string {
+  if (!expeditieDatum) return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+  const clean = expeditieDatum.replace(/\s*\(Reis\s+\d+\)$/i, '').trim().toLowerCase();
+
+  const monthNames = [
+    'januari',
+    'februari',
+    'maart',
+    'april',
+    'mei',
+    'juni',
+    'juli',
+    'augustus',
+    'september',
+    'oktober',
+    'november',
+    'december',
+  ];
+
+  // Match patronen zoals "1 - 6 februari" of "29 maart - 3 april"
+  const firstPartMatch = clean.match(/^(\d{1,2})\s+([a-z]+)?\s*-\s*\d{1,2}\s+([a-z]+)/i);
+  if (!firstPartMatch) {
+    return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+  }
+
+  const startDay = parseInt(firstPartMatch[1], 10);
+  const startMonthName = (firstPartMatch[2] || firstPartMatch[3] || '').toLowerCase();
+  const startMonthIndex = monthNames.indexOf(startMonthName);
+  if (startMonthIndex === -1) {
+    return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+  }
+
+  // Alle 2027 expedities (feb t/m sep 2027)
+  const startDate = new Date(2027, startMonthIndex, startDay);
+  const dueDate = new Date(startDate.getFullYear(), startDate.getMonth() - 2, startDate.getDate());
+
+  return `${dueDate.getDate()} ${monthNames[dueDate.getMonth()]} ${dueDate.getFullYear()}`;
+}
+
+/**
+ * Publieke RPC: Zoek geselecteerde deelnemer op basis van voornaam en achternaam.
+ */
+export async function lookupDeelnemerBevestiging(
+  voornaam: string,
+  achternaam: string
+): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
+  const { data, error } = await supabase.rpc('lookup_deelnemer_bevestiging', {
+    p_voornaam: voornaam.trim(),
+    p_achternaam: achternaam.trim(),
+  });
+
+  if (error) {
+    console.error('Error in lookupDeelnemerBevestiging:', error);
+    return { data: null, error: new Error(error.message) };
+  }
+
+  return { data: data as DeelnemerBevestigingLookup, error: null };
+}
+
+/**
+ * Publieke RPC: Sla het akkoord met de algemene voorwaarden op de bevestigingspagina onmiddellijk op.
+ */
+export async function acceptBevestigingVoorwaarden(
+  inschrijvingId: string,
+  voornaam: string,
+  achternaam: string,
+  versie = 'v2026.11 (StepOut! Expedition BV)'
+): Promise<{ success: boolean; accepted_at?: string; error: Error | null }> {
+  const { data, error } = await supabase.rpc('accept_bevestiging_voorwaarden', {
+    p_inschrijving_id: inschrijvingId,
+    p_voornaam: voornaam.trim(),
+    p_achternaam: achternaam.trim(),
+    p_versie: versie,
+  });
+
+  if (error) {
+    console.error('Error in acceptBevestigingVoorwaarden:', error);
+    return { success: false, error: new Error(error.message) };
+  }
+
+  return {
+    success: true,
+    accepted_at: (data as { accepted_at?: string })?.accepted_at,
+    error: null,
+  };
+}
+
+/**
+ * Publieke RPC: Registreer betaalkeuze ('voorschot' | 'volledig') en/of voltooiing van betaling.
+ */
+export async function registerDeelnemerBetaling(
+  inschrijvingId: string,
+  voornaam: string,
+  achternaam: string,
+  optie: 'voorschot' | 'volledig',
+  voltooid = false,
+  transactienummer?: string
+): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
+  const { data, error } = await supabase.rpc('register_deelnemer_betaling', {
+    p_inschrijving_id: inschrijvingId,
+    p_voornaam: voornaam.trim(),
+    p_achternaam: achternaam.trim(),
+    p_optie: optie,
+    p_voltooid: voltooid,
+    p_transactienummer: transactienummer || null,
+  });
+
+  if (error) {
+    console.error('Error in registerDeelnemerBetaling:', error);
+    return { data: null, error: new Error(error.message) };
+  }
+
+  return { data: data as DeelnemerBevestigingLookup, error: null };
+}
+
+/**
+ * Admin: Haal bevestigingsdeadlines per expeditie op uit reis_begeleiders.
+ */
+export async function getAllReisDeadlines(): Promise<Record<string, string>> {
+  const { data, error } = await supabase
+    .from('reis_begeleiders')
+    .select('week, uiterste_bevestigingsdatum');
+
+  if (error || !data) {
+    console.warn('Error fetching reis deadlines:', error);
+    return {};
+  }
+
+  const map: Record<string, string> = {};
+  for (const row of data as Array<{ week: string; uiterste_bevestigingsdatum?: string | null }>) {
+    if (row.uiterste_bevestigingsdatum) {
+      map[row.week] = row.uiterste_bevestigingsdatum;
+    }
+  }
+  return map;
+}
+
+/**
+ * Admin: Sla de uiterste bevestigingsdatum op voor een volledige expeditie.
+ */
+export async function saveReisDeadline(
+  week: string,
+  uiterste_bevestigingsdatum: string
+): Promise<{ success: boolean; error: Error | null }> {
+  const { error } = await supabase
+    .from('reis_begeleiders')
+    .upsert(
+      {
+        week,
+        uiterste_bevestigingsdatum,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'week' }
+    );
+
+  if (error) {
+    console.error('Error saving reis deadline:', error);
+    return { success: false, error: new Error(error.message) };
+  }
+
+  return { success: true, error: null };
+}
+
+/**
+ * Admin: Werk betalings- en bevestigingsvelden bij voor een deelnemer (alle rijen van die persoon).
+ */
+export async function updateDeelnemerBetalingAdmin(
+  ids: string[],
+  updates: Partial<{
+    betaling_status: BetalingStatus;
+    totaal_bedrag: number;
+    betaald_bedrag: number;
+    betaaldatum: string | null;
+    mollie_transactienummer: string | null;
+    uiterste_bevestigingsdatum: string | null;
+    uiterste_resterende_betaaldatum: string | null;
+    bevestiging_voorwaarden_akkoord: boolean;
+    bevestiging_voorwaarden_datum: string | null;
+    toegewezen_reis: string | null;
+  }>
+): Promise<{ success: boolean; error: Error | null }> {
+  if (ids.length === 0) return { success: true, error: null };
+
+  const { error } = await supabase
+    .from(TABLE_NAME)
+    .update(updates)
+    .in('id', ids);
+
+  if (error) {
+    console.error('Error updating deelnemer betaling admin:', error);
+    return { success: false, error: new Error(error.message) };
+  }
+
+  return { success: true, error: null };
+}
+

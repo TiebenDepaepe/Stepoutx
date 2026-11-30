@@ -10,6 +10,7 @@ import {
   deleteReisBegeleider,
   getAllReisNotities,
   saveReisNotitie,
+  getBetalingStatusColor,
 } from '@/services/inschrijvingenService';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -1411,6 +1412,22 @@ export function ReizenIndeling({
                           const slotAssigned = slot.assigned;
                           const otherSlots = tripSlots.filter((s) => s.tripKey !== tripKey);
 
+                          const slotTotalReceived = slotAssigned.reduce(
+                            (sum, p) => sum + Number(p.primary.betaald_bedrag ?? 0),
+                            0
+                          );
+                          const slotTotalDue = slotAssigned.reduce(
+                            (sum, p) => sum + Number(p.primary.totaal_bedrag ?? 450),
+                            0
+                          );
+                          const slotTotalOutstanding = Math.max(slotTotalDue - slotTotalReceived, 0);
+                          const slotConfirmedCount = slotAssigned.filter(
+                            (p) =>
+                              p.primary.betaling_status === 'Voorschot betaald' ||
+                              p.primary.betaling_status === 'Volledig betaald' ||
+                              Number(p.primary.betaald_bedrag ?? 0) >= 250
+                          ).length;
+
                           return (
                             <div
                               key={tripKey}
@@ -1433,6 +1450,19 @@ export function ReizenIndeling({
                                       <span className="px-2.5 py-0.5 rounded-full bg-[#1F4E37] text-mint text-xs font-semibold">
                                         Reis {tripNumber}
                                       </span>
+                                    )}
+                                    {slotAssigned.length > 0 && (
+                                      <div className="flex flex-wrap items-center gap-1.5 ml-1">
+                                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold">
+                                          ✓ {slotConfirmedCount}/{slotAssigned.length} betaald
+                                        </span>
+                                        <span className="px-2.5 py-0.5 rounded-full bg-white text-[#1F4E37] border border-green-300 text-xs font-semibold">
+                                          Ontvangen: €{slotTotalReceived.toLocaleString('nl-BE')}
+                                        </span>
+                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-xs font-semibold">
+                                          Openstaand: €{slotTotalOutstanding.toLocaleString('nl-BE')}
+                                        </span>
+                                      </div>
                                     )}
                                   </div>
                                   <span className="text-xs text-gray-soft">
@@ -1546,6 +1576,15 @@ export function ReizenIndeling({
                                                   </span>
                                                 )}
                                                 {renderVoorwaardenBadge(item)}
+                                                <span
+                                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getBetalingStatusColor(
+                                                    item.betaling_status || 'Wacht op bevestiging'
+                                                  )}`}
+                                                >
+                                                  {item.betaling_status || 'Wacht op bevestiging'} • €
+                                                  {Number(item.betaald_bedrag ?? 0)}/€
+                                                  {Number(item.totaal_bedrag ?? 450)}
+                                                </span>
                                               </div>
                                             </div>
 

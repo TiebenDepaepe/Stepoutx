@@ -15,7 +15,9 @@ import {
   getStatusLabel, 
   getStatusColor, 
   updateInschrijvingStatus,
-  updateInschrijvingNotities 
+  updateInschrijvingNotities,
+  getBetalingStatusColor,
+  calculateDefaultRemainingPaymentDate
 } from '@/services/inschrijvingenService';
 import { 
   User, 
@@ -566,6 +568,107 @@ export function InschrijvingDetail({
             </div>
           </div>
         </section>
+
+        {/* Reisbevestiging & Betaling (enkel wanneer ingedeeld in een expeditie) */}
+        {inschrijving.toegewezen_reis && (
+          <section>
+            <SectionTitle>Reisbevestiging & Betaling (Mollie)</SectionTitle>
+            <div className="rounded-2xl bg-mint/25 border border-[#1F4E37]/20 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1F4E37]/15">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-charcoal">Status inschrijving:</span>
+                  <Badge
+                    className={`text-xs font-semibold ${getBetalingStatusColor(
+                      inschrijving.betaling_status || 'Wacht op bevestiging'
+                    )}`}
+                  >
+                    {inschrijving.betaling_status || 'Wacht op bevestiging'}
+                  </Badge>
+                </div>
+                <span className="text-xs font-semibold text-[#1F4E37]">
+                  Toegewezen expeditie: {inschrijving.toegewezen_reis}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Algemene voorwaarden aanvaard (bevestiging)</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    {inschrijving.bevestiging_voorwaarden_akkoord ? 'Ja' : 'Nee'}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Datum en tijdstip van akkoord</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    {inschrijving.bevestiging_voorwaarden_datum
+                      ? format(new Date(inschrijving.bevestiging_voorwaarden_datum), "d MMM yyyy 'om' HH:mm", {
+                          locale: nl,
+                        })
+                      : 'Nog niet bevestigd'}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Totaal verschuldigd bedrag</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    €{Number(inschrijving.totaal_bedrag ?? 450).toFixed(2).replace('.00', '')} incl. btw
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Reeds betaald bedrag</p>
+                  <p className="font-semibold text-emerald-700 mt-0.5">
+                    €{Number(inschrijving.betaald_bedrag ?? 0).toFixed(2).replace('.00', '')}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Openstaand bedrag</p>
+                  <p className="font-semibold text-amber-900 mt-0.5">
+                    €
+                    {Math.max(
+                      Number(inschrijving.totaal_bedrag ?? 450) - Number(inschrijving.betaald_bedrag ?? 0),
+                      0
+                    )
+                      .toFixed(2)
+                      .replace('.00', '')}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Betaaldatum</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    {inschrijving.betaaldatum
+                      ? format(new Date(inschrijving.betaaldatum), "d MMM yyyy 'om' HH:mm", { locale: nl })
+                      : 'Nog geen betaling'}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200">
+                  <p className="text-xs text-gray-soft">Mollie transactienummer</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    {inschrijving.mollie_transactienummer || '—'}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white border border-gray-200 sm:col-span-2">
+                  <p className="text-xs text-gray-soft">Uiterste betaaldatum</p>
+                  <p className="font-semibold text-charcoal mt-0.5">
+                    Bevestiging: {inschrijving.uiterste_bevestigingsdatum
+                      ? format(new Date(inschrijving.uiterste_bevestigingsdatum), "d MMMM yyyy 'om' HH:mm", {
+                          locale: nl,
+                        })
+                      : '5 december 2026 om 23:59'}{' '}
+                    • Resterend saldo:{' '}
+                    {inschrijving.uiterste_resterende_betaaldatum ||
+                      calculateDefaultRemainingPaymentDate(inschrijving.toegewezen_reis)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Footer spacing */}
         <div className="h-8" />

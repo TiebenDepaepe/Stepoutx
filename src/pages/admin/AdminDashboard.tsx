@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/admin/EmptyState';
 import { EmailList } from '@/components/admin/EmailList';
 import { ReizenIndeling } from '@/components/admin/ReizenIndeling';
 import { AdminPlanning } from '@/components/admin/AdminPlanning';
+import { AdminBetalingen } from '@/components/admin/AdminBetalingen';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -24,7 +25,8 @@ import {
   Users,
   Mail,
   Calendar,
-  ListTodo
+  ListTodo,
+  CreditCard
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
@@ -42,7 +44,7 @@ export default function AdminDashboard() {
   const [selectedVideoPath, setSelectedVideoPath] = useState<string | null>(null);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const [videoLoadFailed, setVideoLoadFailed] = useState(false);
-  const [activeView, setActiveView] = useState<'inschrijvingen' | 'reizen' | 'emails' | 'planning'>('reizen');
+  const [activeView, setActiveView] = useState<'inschrijvingen' | 'reizen' | 'betalingen' | 'emails' | 'planning'>('reizen');
   const [nieuwsbriefEmails, setNieuwsbriefEmails] = useState<NieuwsbriefEmail[]>([]);
   const [isLoadingEmails, setIsLoadingEmails] = useState(false);
 
@@ -283,6 +285,17 @@ export default function AdminDashboard() {
                   <span>Reizen Indelen</span>
                 </button>
                 <button
+                  onClick={() => setActiveView('betalingen')}
+                  className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+                    activeView === 'betalingen'
+                      ? 'bg-white text-charcoal shadow-sm'
+                      : 'text-gray-soft hover:text-charcoal'
+                  }`}
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>Betalingen</span>
+                </button>
+                <button
                   onClick={() => setActiveView('inschrijvingen')}
                   className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
                     activeView === 'inschrijvingen'
@@ -438,6 +451,38 @@ export default function AdminDashboard() {
             />
 
             {/* Slide-over paneel om het volledige inschrijfformulier te bekijken zonder het weekoverzicht te verlaten */}
+            {selectedInschrijving && (
+              <div
+                className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-xs flex justify-end"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setSelectedInschrijving(null);
+                  }
+                }}
+              >
+                <div className="w-full max-w-3xl bg-white h-full shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-right duration-200">
+                  <InschrijvingDetail
+                    inschrijving={selectedInschrijving}
+                    onBack={() => setSelectedInschrijving(null)}
+                    onUpdate={handleUpdate}
+                    isLoadingMedia={isLoadingMedia}
+                    imagePath={selectedImagePath}
+                    videoPath={selectedVideoPath}
+                    imageLoadFailed={imageLoadFailed}
+                    videoLoadFailed={videoLoadFailed}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : activeView === 'betalingen' ? (
+          <div className="relative">
+            <AdminBetalingen
+              inschrijvingen={inschrijvingen}
+              onOpenDetail={handleSelect}
+              onRefresh={fetchInschrijvingen}
+            />
+
             {selectedInschrijving && (
               <div
                 className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-xs flex justify-end"

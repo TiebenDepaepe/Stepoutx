@@ -23,6 +23,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import CookiePolicy from './pages/CookiePolicy';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import AlgemeneVoorwaarden from './pages/AlgemeneVoorwaarden';
+import BevestigReis from './pages/BevestigReis';
 
 // Main website component
 function MainWebsite() {
@@ -53,10 +54,11 @@ function App() {
           {/* Main website routes */}
           <Route path="/" element={<MainWebsite />} />
 
-          {/* Legal pages */}
+          {/* Legal & confirmation pages */}
           <Route path="/cookiebeleid" element={<CookiePolicy />} />
           <Route path="/privacybeleid" element={<PrivacyPolicy />} />
           <Route path="/algemene-voorwaarden" element={<AlgemeneVoorwaarden />} />
+          <Route path="/bevestig" element={<BevestigReis />} />
 
           {/* Admin routes */}
           <Route path="/admin/login" element={<AdminLogin />} />
