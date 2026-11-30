@@ -74,6 +74,12 @@ export interface Inschrijving {
   // Media (stored in 'uploads' bucket)
   foto_url: string | null;
   video_url: string | null;
+
+  // Akkoord & voorwaarden
+  akkoord_voorwaarden?: boolean | null;
+  akkoord_privacy?: boolean | null;
+  akkoord_aanvraag?: boolean | null;
+  akkoord_prijs?: string | null;
   
   // Admin fields (optional - for future use)
   status?: 'nieuw' | 'beoordeeld' | 'goedgekeurd' | 'afgewezen';

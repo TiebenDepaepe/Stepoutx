@@ -3,7 +3,7 @@ import type { Inschrijving } from '@/types/inschrijving';
 import { getStatusColor, getStatusLabel } from '@/services/inschrijvingenService';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Search, User, Calendar } from 'lucide-react';
+import { Search, User, Calendar, CheckCircle2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { nl } from 'date-fns/locale';
 
@@ -115,7 +115,7 @@ export function InschrijvingList({
                     </Badge>
                   )}
                 </div>
-                <div className={`flex items-center gap-1 mt-2 text-xs ${
+                <div className={`flex flex-wrap items-center gap-1 mt-2 text-xs ${
                   selectedId === inschrijving.id ? 'text-white/70' : 'text-gray-400'
                 }`}>
                   <Calendar className="h-3 w-3" />
@@ -126,6 +126,18 @@ export function InschrijvingList({
                       {inschrijving.woonplaats}
                     </>
                   )}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                      selectedId === inschrijving.id
+                        ? 'bg-white/20 text-white'
+                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    Akkoord voorwaarden
+                  </span>
                 </div>
               </button>
             ))}

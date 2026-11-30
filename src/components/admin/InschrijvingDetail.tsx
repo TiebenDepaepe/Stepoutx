@@ -40,7 +40,8 @@ import {
   Save,
   CheckCircle2,
   ArrowLeft,
-  Compass
+  Compass,
+  ShieldCheck
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { nl } from 'date-fns/locale';
@@ -104,6 +105,15 @@ export function InschrijvingDetail({
   };
 
   const hasChanges = status !== inschrijving.status || notities !== (inschrijving.notities || '');
+
+  const isAkkoordVoorwaarden = inschrijving.akkoord_voorwaarden !== false;
+  const isAkkoordPrivacy = inschrijving.akkoord_privacy !== false;
+  const isAkkoordAanvraag = inschrijving.akkoord_aanvraag !== false;
+  const isAfterPriceUpdate = new Date(inschrijving.created_at) >= new Date('2026-11-25T14:02:05Z');
+  const akkoordPrijsLabel =
+    inschrijving.akkoord_prijs ||
+    (isAfterPriceUpdate ? '€475 (Italië: €620)' : '€450 Early Bird (Italië: €595)');
+  const akkoordDatumTijd = format(new Date(inschrijving.created_at), "d MMMM yyyy 'om' HH:mm", { locale: nl });
 
   const InfoRow = ({ 
     icon: Icon, 
@@ -192,6 +202,21 @@ export function InschrijvingDetail({
                   </>
                 )}
               </p>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                {isAkkoordVoorwaarden ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-semibold">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+                    Akkoord met algemene voorwaarden & privacybeleid
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-800 border border-red-300 text-xs font-semibold">
+                    Niet akkoord
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-mint/60 text-[#1F4E37] border border-[#1F4E37]/20 text-xs font-semibold">
+                  Prijsvoorwaarde: {akkoordPrijsLabel}
+                </span>
+              </div>
             </div>
           </div>
           
@@ -485,6 +510,60 @@ export function InschrijvingDetail({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <InfoRow icon={User} label="Naam" value={inschrijving.noodcontact_naam} />
             <InfoRow icon={Phone} label="Telefoon" value={inschrijving.noodcontact_gsm} />
+          </div>
+        </section>
+
+        {/* Akkoord & Voorwaarden */}
+        <section>
+          <SectionTitle>Akkoord & Algemene Voorwaarden</SectionTitle>
+          <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200/70">
+              <div className="flex items-center gap-2 text-emerald-900 font-semibold text-sm sm:text-base">
+                <ShieldCheck className="h-5 w-5 text-emerald-700 shrink-0" />
+                <span>Status voorwaarden bij dit formulier: Akkoord</span>
+              </div>
+              <span className="text-xs font-medium text-emerald-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200">
+                Bevestigd op {akkoordDatumTijd}
+              </span>
+            </div>
+
+            <div className="space-y-2.5 text-sm text-charcoal">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${isAkkoordVoorwaarden ? 'text-emerald-600' : 'text-red-500'}`} />
+                <div>
+                  <span className="font-semibold">Algemene voorwaarden: </span>
+                  <span>
+                    {isAkkoordVoorwaarden
+                      ? 'Ja — Deelnemer heeft de algemene voorwaarden gelezen en is hiermee akkoord gegaan.'
+                      : 'Niet aangevinkt'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${isAkkoordPrivacy ? 'text-emerald-600' : 'text-red-500'}`} />
+                <div>
+                  <span className="font-semibold">Privacybeleid: </span>
+                  <span>
+                    {isAkkoordPrivacy
+                      ? 'Ja — Deelnemer is akkoord gegaan met het privacybeleid en de verwerking van persoonsgegevens.'
+                      : 'Niet aangevinkt'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className={`h-4 w-4 mt-0.5 shrink-0 ${isAkkoordAanvraag ? 'text-emerald-600' : 'text-red-500'}`} />
+                <div>
+                  <span className="font-semibold">Deelnameprijs & voorschot (€250): </span>
+                  <span>
+                    {isAkkoordAanvraag
+                      ? `Ja — Akkoord met aanvraagvoorwaarden en deelnameprijs (${akkoordPrijsLabel}; plek definitief na selectie en €250 voorschot).`
+                      : 'Niet aangevinkt'}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

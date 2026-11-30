@@ -496,6 +496,9 @@ export default function ContactAndSignup() {
     if (!formData.beschikbaarheid || formData.beschikbaarheid.length === 0) {
       returningErrors.beschikbaarheid = 'Selecteer minstens één beschikbare reisweek';
     }
+    if (!formData.voorwaardenAgreement) {
+      returningErrors.voorwaardenAgreement = 'Je moet akkoord gaan met de algemene voorwaarden en deelnameprijs (€475)';
+    }
 
     if (Object.keys(returningErrors).length > 0) {
       setFormErrors(returningErrors);
@@ -515,6 +518,7 @@ export default function ContactAndSignup() {
       naam: formData.naam,
       beschikbaarheid: formData.beschikbaarheid,
       expeditieVoorkeur: formData.expeditieVoorkeur,
+      voorwaardenAgreement: formData.voorwaardenAgreement,
     });
     if (result.success) {
       setSubmitted(true);
@@ -986,6 +990,57 @@ export default function ContactAndSignup() {
                           <span className="text-red-500 font-semibold">uitverkocht</span>
                         </span>
                       </div>
+
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          name="voorwaardenAgreement"
+                          checked={formData.voorwaardenAgreement}
+                          onChange={(e) => {
+                            setFormData((prev) => ({
+                              ...prev,
+                              voorwaardenAgreement: e.target.checked,
+                              agreement: e.target.checked,
+                              privacyAgreement: e.target.checked,
+                            }));
+                            if (formErrors.voorwaardenAgreement) {
+                              setFormErrors((prev) => {
+                                const newErrors = { ...prev };
+                                delete newErrors.voorwaardenAgreement;
+                                return newErrors;
+                              });
+                            }
+                          }}
+                          className="w-5 h-5 flex-shrink-0 mt-0.5 text-purple-accent rounded border-charcoal/30 focus:ring-purple-accent/20"
+                        />
+                        <span className="text-sm text-charcoal/80 leading-relaxed">
+                          Ik ga akkoord met de{' '}
+                          <a
+                            href="#/algemene-voorwaarden"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-purple-accent hover:underline font-medium"
+                          >
+                            algemene voorwaarden
+                          </a>
+                          , het{' '}
+                          <a
+                            href="#/privacybeleid"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-purple-accent hover:underline font-medium"
+                          >
+                            privacybeleid
+                          </a>{' '}
+                          en de deelnameprijs van <strong>€475</strong> (of +€145 busvervoer bij Italië; bevestiging na selectie met €250 voorschot). *
+                        </span>
+                      </label>
+                      {getFieldError('voorwaardenAgreement') && (
+                        <p className="text-xs text-red-500 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" />
+                          {getFieldError('voorwaardenAgreement')}
+                        </p>
+                      )}
 
                       {isError && error && (
                         <div className="p-4 bg-red-50 rounded-2xl border border-red-200 text-sm text-red-700 flex items-start gap-2.5">

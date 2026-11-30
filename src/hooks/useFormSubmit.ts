@@ -414,6 +414,10 @@ export function useFormSubmit() {
         video_url: videoPath,
         vrienden_ingeschreven: data.vriendenIngeschreven,
         vrienden_namen: data.vriendenIngeschreven ? data.vriendenNamen : null,
+        akkoord_voorwaarden: data.voorwaardenAgreement,
+        akkoord_privacy: data.privacyAgreement,
+        akkoord_aanvraag: data.agreement,
+        akkoord_prijs: '€475 (Italië: €620)',
         ...(notities ? { notities } : {}),
       };
 
@@ -479,6 +483,7 @@ export function useFormSubmit() {
     naam: string;
     beschikbaarheid: string[];
     expeditieVoorkeur: string;
+    voorwaardenAgreement?: boolean;
   }): Promise<SubmitResult> => {
     setState({
       isSubmitting: true,
@@ -503,6 +508,10 @@ export function useFormSubmit() {
         medisch_uitleg: null,
         noodcontact_naam: '',
         noodcontact_gsm: '',
+        akkoord_voorwaarden: data.voorwaardenAgreement ?? true,
+        akkoord_privacy: true,
+        akkoord_aanvraag: true,
+        akkoord_prijs: '€475 (Italië: €620)',
       };
 
       const { error: insertError } = await supabase.from('inschrijvingen').insert(payload);
