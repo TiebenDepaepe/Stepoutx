@@ -29,12 +29,9 @@ import {
   XCircle,
 } from 'lucide-react';
 
-// Productie betaallinks (terugzetten na testen):
-// const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/8R6WjZurLR5T4qdUnAwiy';
-// const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/c4a3uBnmZWW8S46UugnJs';
-// Tijdelijke testlink voor beide opties (€0,50 test):
-const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
-const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
+// Definitieve Mollie betaallinks
+const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/D72Ff3S8EehXCCsEfkfQP';
+const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/4TWbUBUhZmSML3N6kvy75';
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
 const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-02T21:00:00+01:00';
