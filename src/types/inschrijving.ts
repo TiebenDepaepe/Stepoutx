@@ -94,6 +94,11 @@ export interface Inschrijving {
   bevestiging_voorwaarden_versie?: string | null;
   bevestiging_voorwaarden_naam?: string | null;
   gekozen_betaaloptie?: 'voorschot' | 'volledig' | null;
+  reis_bevestigd?: boolean | null;
+  reis_bevestigd_datum?: string | null;
+  prijs_bevestigd?: boolean | null;
+  geannuleerd?: boolean | null;
+  geannuleerd_datum?: string | null;
   
   // Admin fields (optional - for future use)
   status?: 'nieuw' | 'beoordeeld' | 'goedgekeurd' | 'afgewezen';
@@ -105,9 +110,11 @@ export interface Inschrijving {
 
 export type BetalingStatus =
   | 'Wacht op bevestiging'
+  | 'Bevestigd (nog niet betaald)'
   | 'Algemene voorwaarden aanvaard'
   | 'Voorschot betaald'
   | 'Volledig betaald'
+  | 'Geannuleerd'
   | 'Betaaltermijn verstreken'
   | 'Betaling mislukt';
 
@@ -129,6 +136,11 @@ export interface DeelnemerBevestigingLookup {
   bevestiging_voorwaarden_datum?: string | null;
   bevestiging_voorwaarden_versie?: string | null;
   gekozen_betaaloptie?: 'voorschot' | 'volledig' | null;
+  reis_bevestigd?: boolean;
+  reis_bevestigd_datum?: string | null;
+  prijs_bevestigd?: boolean;
+  geannuleerd?: boolean;
+  geannuleerd_datum?: string | null;
 }
 
 // For displaying in the admin list - derived from Inschrijving

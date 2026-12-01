@@ -5,9 +5,10 @@ import Footer from '@/components/Footer';
 import type { DeelnemerBevestigingLookup } from '@/types/inschrijving';
 import {
   lookupDeelnemerBevestiging,
-  acceptBevestigingVoorwaarden,
+  submitReisBeslissing,
   registerDeelnemerBetaling,
   calculateDefaultRemainingPaymentDate,
+  isFebruariExpeditie,
 } from '@/services/inschrijvingenService';
 import {
   Sparkles,
@@ -24,16 +25,20 @@ import {
   Loader2,
   PartyPopper,
   UserCheck,
+  Info,
+  XCircle,
 } from 'lucide-react';
 
 // Productie betaallinks (terugzetten na testen):
 // const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/8R6WjZurLR5T4qdUnAwiy';
 // const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/c4a3uBnmZWW8S46UugnJs';
-// Tijdelijke testlink voor beide opties:
+// Tijdelijke testlink voor beide opties (€0,50 test):
 const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
 const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
+const DEFAULT_COUNTDOWN_START_ISO = '2026-12-01T18:00:00+01:00';
+const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-02T18:00:00+01:00';
 export const BEVESTIGING_STORAGE_KEY = 'plottwist_bevestiging_sessie_v1';
 const PENDING_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 uur
 
@@ -69,27 +74,30 @@ export default function BevestigReis() {
 
   const [participant, setParticipant] = useState<DeelnemerBevestigingLookup | null>(null);
 
+  // Stap 1 (Bevestigen of Annuleren binnen 24 uur — nog zonder betaling)
+  const [decisionChoice, setDecisionChoice] = useState<'bevestig' | 'annuleer' | null>(null);
+  const [prijsChecked, setPrijsChecked] = useState(false);
+  const [showPrijsInfo, setShowPrijsInfo] = useState(false);
   // Selectievakje mag NOOIT automatisch aangevinkt zijn bij het openen
   const [voorwaardenChecked, setVoorwaardenChecked] = useState(false);
-  const [isSavingVoorwaarden, setIsSavingVoorwaarden] = useState(false);
-  const [voorwaardenSavedAt, setVoorwaardenSavedAt] = useState<string | null>(null);
-  const [voorwaardenError, setVoorwaardenError] = useState<string | null>(null);
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
 
-  // Uitklapbaar pijltje voor Optie 1 (voorschot)
+  // Uitklapbaar pijltje voor Optie 1 (voorschot) op het betaalscherm
   const [showVoorschotInfo, setShowVoorschotInfo] = useState(false);
 
-  // Betalingsflow state
+  // Betalingsflow state (Stap 2)
   const [redirectingOption, setRedirectingOption] = useState<'voorschot' | 'volledig' | null>(null);
   const [isAutoConfirming, setIsAutoConfirming] = useState(false);
   const [returnedWithoutPaymentNotice, setReturnedWithoutPaymentNotice] = useState(false);
 
-  // Live countdown klok
+  // Live countdown klok (elke seconde voor nauwkeurige 24-uur timer)
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = setInterval(() => {
       setNowMs(Date.now());
-    }, 30000); // elke 30 seconden verversen
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -143,7 +151,7 @@ export default function BevestigReis() {
         setAchternaam(session.achternaam);
 
         if (isBackForward) {
-          // Deelnemer klikte op browser-terugknop: herstel ingevulde pagina zonder al als betaald te markeren
+          // Deelnemer klikte op browser-terugknop: herstel het betaalscherm zonder al als betaald te markeren
           localStorage.setItem(
             BEVESTIGING_STORAGE_KEY,
             JSON.stringify({ ...session, pendingPayment: false })
@@ -210,10 +218,11 @@ export default function BevestigReis() {
     setLookupError(null);
     setNotAssignedMessage(false);
     setParticipant(null);
-    // Selectievakje mag nooit automatisch aangevinkt zijn
+    // Selectievakjes mogen nooit automatisch aangevinkt zijn
+    setDecisionChoice(null);
+    setPrijsChecked(false);
     setVoorwaardenChecked(false);
-    setVoorwaardenSavedAt(null);
-    setVoorwaardenError(null);
+    setDecisionError(null);
     setRedirectingOption(null);
     setReturnedWithoutPaymentNotice(false);
 
@@ -233,20 +242,16 @@ export default function BevestigReis() {
     setParticipant(data);
   };
 
-  // Bereken resterende tijd tot deadline
+  // Bereken 24-uur aftelklok (vanaf 1 december 18:00 uur tot 2 december 18:00 uur, of aangepaste deadline)
   const countdownInfo = useMemo(() => {
-    if (!participant?.uiterste_bevestigingsdatum) {
-      return {
-        expired: false,
-        days: 5,
-        hours: 0,
-        minutes: 0,
-        formattedDeadline: '5 december 2026 om 23.59 uur',
-      };
-    }
+    const deadlineIso = participant?.uiterste_bevestigingsdatum || DEFAULT_CONFIRM_DEADLINE_ISO;
+    const deadlineDate = new Date(deadlineIso);
+    const defaultStartDate = new Date(DEFAULT_COUNTDOWN_START_ISO);
+    const defaultEndDate = new Date(DEFAULT_CONFIRM_DEADLINE_ISO);
 
-    const deadlineDate = new Date(participant.uiterste_bevestigingsdatum);
-    const diffMs = deadlineDate.getTime() - nowMs;
+    const isDefault24hWindow =
+      Math.abs(deadlineDate.getTime() - defaultEndDate.getTime()) < 60 * 1000;
+    const waitingForStart = isDefault24hWindow && nowMs < defaultStartDate.getTime();
 
     const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
       day: 'numeric',
@@ -256,26 +261,38 @@ export default function BevestigReis() {
       minute: '2-digit',
     });
 
-    if (diffMs <= 0) {
+    const rawDiffMs = deadlineDate.getTime() - nowMs;
+    if (rawDiffMs <= 0) {
       return {
         expired: true,
+        waitingForStart: false,
         days: 0,
         hours: 0,
+        totalHours: 0,
         minutes: 0,
+        seconds: 0,
         formattedDeadline,
       };
     }
 
-    const totalMinutes = Math.floor(diffMs / (1000 * 60));
-    const days = Math.floor(totalMinutes / (60 * 24));
-    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
-    const minutes = totalMinutes % 60;
+    // Voor vandaag 18:00 tonen we 24 uur (klok start om 18:00 uur en telt 24u af t.e.m. morgen 18:00)
+    const effectiveDiffMs = waitingForStart ? 24 * 60 * 60 * 1000 : rawDiffMs;
+
+    const totalSeconds = Math.floor(effectiveDiffMs / 1000);
+    const days = Math.floor(totalSeconds / (60 * 60 * 24));
+    const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / 3600);
+    const totalHours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
 
     return {
       expired: false,
+      waitingForStart,
       days,
       hours,
+      totalHours,
       minutes,
+      seconds,
       formattedDeadline,
     };
   }, [participant?.uiterste_bevestigingsdatum, nowMs]);
@@ -285,86 +302,78 @@ export default function BevestigReis() {
     participant?.betaling_status === 'Volledig betaald' ||
     (participant?.betaald_bedrag ?? 0) >= 250;
 
+  const isCancelled =
+    !isAlreadyPaid &&
+    (participant?.geannuleerd === true || participant?.betaling_status === 'Geannuleerd');
+
+  const isConfirmedAwaitingPayment =
+    !isAlreadyPaid &&
+    !isCancelled &&
+    (participant?.reis_bevestigd === true ||
+      participant?.betaling_status === 'Bevestigd (nog niet betaald)');
+
   const isExpired =
     !isAlreadyPaid &&
+    !isCancelled &&
+    !isConfirmedAwaitingPayment &&
     (countdownInfo.expired || participant?.betaling_status === 'Betaaltermijn verstreken');
 
-  // Wanneer deelnemer het vakje van de algemene voorwaarden aanvinkt: onmiddellijk opslaan in database
-  const handleToggleVoorwaarden = async (checked: boolean) => {
-    setVoorwaardenChecked(checked);
-    setVoorwaardenError(null);
-
-    if (!checked || !participant?.id) return;
-
-    setIsSavingVoorwaarden(true);
-    const { success, accepted_at, error } = await acceptBevestigingVoorwaarden(
-      participant.id,
-      voornaam,
-      achternaam,
-      VOORWAARDEN_VERSIE
-    );
-    setIsSavingVoorwaarden(false);
-
-    if (!success) {
-      setVoorwaardenError(
-        error?.message || 'Kon je akkoord niet opslaan. Controleer je verbinding en probeer opnieuw.'
-      );
-      setVoorwaardenChecked(false);
-      return;
-    }
-
-    setVoorwaardenSavedAt(accepted_at || new Date().toISOString());
-    setParticipant((prev) =>
-      prev
-        ? {
-            ...prev,
-            bevestiging_voorwaarden_akkoord: true,
-            bevestiging_voorwaarden_datum: accepted_at || new Date().toISOString(),
-            bevestiging_voorwaarden_versie: VOORWAARDEN_VERSIE,
-            betaling_status:
-              prev.betaling_status === 'Voorschot betaald' ||
-              prev.betaling_status === 'Volledig betaald'
-                ? prev.betaling_status
-                : 'Algemene voorwaarden aanvaard',
-          }
-        : prev
-    );
-  };
-
-  // Zodra deelnemer een betaaloptie kiest: sla keuze op en stuur automatisch door naar de juiste Mollie betaallink
-  const handlePayWithMollie = async (optie: 'voorschot' | 'volledig') => {
-    if (!voorwaardenChecked) {
-      setVoorwaardenError(
-        'Vink eerst het selectievakje van de algemene voorwaarden aan voordat je doorgaat naar de betaling.'
-      );
-      const el = document.getElementById('voorwaarden-checkbox-card');
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-
+  // Stap 1 verzenden: Bevestig reis (zonder betaling) of Annuleer reis & inschrijving
+  const handleSubmitDecision = async () => {
     if (!participant?.id) return;
 
-    setRedirectingOption(optie);
-    setVoorwaardenError(null);
+    if (!decisionChoice) {
+      setDecisionError('Duid eerst aan of je jouw reis wilt bevestigen of annuleren.');
+      return;
+    }
 
-    // Zorg dat het akkoord zeker opgeslagen is in de database
-    if (!voorwaardenSavedAt && !participant.bevestiging_voorwaarden_akkoord) {
-      setIsSavingVoorwaarden(true);
-      const res = await acceptBevestigingVoorwaarden(
-        participant.id,
-        voornaam,
-        achternaam,
-        VOORWAARDEN_VERSIE
-      );
-      setIsSavingVoorwaarden(false);
-      if (!res.success) {
-        setRedirectingOption(null);
-        setVoorwaardenError('Kon het akkoord met de algemene voorwaarden niet registreren.');
+    if (decisionChoice === 'bevestig') {
+      if (!prijsChecked) {
+        setDecisionError('Vink eerst aan dat je de betaling van €450 bevestigt.');
+        return;
+      }
+      if (!voorwaardenChecked) {
+        setDecisionError(
+          'Vink eerst het selectievakje van de algemene voorwaarden aan om verder te gaan.'
+        );
         return;
       }
     }
 
-    // Sla sessie op in localStorage zodat we bij terugkeer van Mollie automatisch op hun bevestiging uitkomen
+    setIsSubmittingDecision(true);
+    setDecisionError(null);
+
+    const { data, error } = await submitReisBeslissing(
+      participant.id,
+      voornaam,
+      achternaam,
+      decisionChoice,
+      prijsChecked,
+      voorwaardenChecked,
+      VOORWAARDEN_VERSIE
+    );
+
+    setIsSubmittingDecision(false);
+
+    if (error || !data) {
+      setDecisionError(
+        error?.message || 'Er ging iets mis bij het opslaan van je keuze. Probeer het opnieuw.'
+      );
+      return;
+    }
+
+    setParticipant(data);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Stap 2: Zodra deelnemer een betaaloptie kiest -> sla keuze op en stuur automatisch door naar Mollie
+  const handlePayWithMollie = async (optie: 'voorschot' | 'volledig') => {
+    if (!participant?.id) return;
+
+    setRedirectingOption(optie);
+    setDecisionError(null);
+
+    // Sla sessie op in localStorage zodat we bij terugkeer van Mollie automatisch bevestigen
     const session: StoredBevestigingSession = {
       voornaam: voornaam.trim(),
       achternaam: achternaam.trim(),
@@ -393,6 +402,11 @@ export default function BevestigReis() {
     );
   }, [participant]);
 
+  const expeditieLabel = participant?.expeditie_datum || participant?.toegewezen_reis || '';
+  const totaalBedragLabel = (participant?.totaal_bedrag ?? 450).toFixed(2).replace('.00', '');
+  const isFebTrip = isFebruariExpeditie(expeditieLabel);
+  const remainingTermText = isFebTrip ? 'één maand' : 'twee maanden';
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <Navbar />
@@ -416,7 +430,7 @@ export default function BevestigReis() {
             </div>
           )}
 
-          {/* STAP 1: DEELNEMER IDENTIFICEREN */}
+          {/* STAP 0: DEELNEMER IDENTIFICEREN */}
           {!isAutoConfirming && !participant && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border border-charcoal/10 animate-fadeIn">
               <div className="text-center mb-8">
@@ -428,7 +442,7 @@ export default function BevestigReis() {
                   Ik bevestig mijn reis
                 </h1>
                 <p className="text-sm sm:text-base text-charcoal/70 max-w-xl mx-auto leading-relaxed">
-                  Vul hieronder je voornaam en achternaam in waarmee je je hebt ingeschreven om je selectie te bekijken en je deelname definitief te bevestigen.
+                  Vul hieronder je voornaam en achternaam in waarmee je je hebt ingeschreven om je selectie te bekijken en je deelname te bevestigen.
                 </p>
               </div>
 
@@ -525,8 +539,8 @@ export default function BevestigReis() {
             </div>
           )}
 
-          {/* STAP 2A: SUCCESVOLLE BETALING ("IT'S OFFICIAL! YOU'RE IN!") */}
-          {participant && isAlreadyPaid && (
+          {/* SCHERM A: SUCCESVOLLE BETALING ("IT'S OFFICIAL! YOU'RE IN!") */}
+          {!isAutoConfirming && participant && isAlreadyPaid && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border-2 border-[#1F4E37]/20 space-y-8 animate-fadeIn">
               <div className="text-center space-y-4">
                 <div className="w-20 h-20 rounded-3xl bg-mint text-[#1F4E37] flex items-center justify-center mx-auto shadow-md">
@@ -544,7 +558,6 @@ export default function BevestigReis() {
                 </p>
               </div>
 
-              {/* Overzicht van de bevestigde gegevens */}
               <div className="bg-mint/35 border border-[#1F4E37]/15 rounded-3xl p-6 sm:p-7 space-y-4">
                 <h2 className="text-lg font-display font-bold text-charcoal flex items-center gap-2">
                   <UserCheck className="w-5 h-5 text-[#1F4E37]" />
@@ -566,7 +579,7 @@ export default function BevestigReis() {
                       Expeditiedatum
                     </p>
                     <p className="text-base sm:text-lg font-display font-bold text-[#1F4E37] mt-1">
-                      {participant.expeditie_datum || participant.toegewezen_reis}
+                      {expeditieLabel}
                     </p>
                   </div>
 
@@ -596,7 +609,7 @@ export default function BevestigReis() {
                     </p>
                     <p className="text-sm sm:text-base font-semibold text-charcoal mt-1">
                       {(participant.openstaand_bedrag ?? 0) > 0
-                        ? `${remainingDueDateText} (uiterlijk twee maanden voor aanvang van jouw expeditie)`
+                        ? `${remainingDueDateText} (uiterlijk ${remainingTermText} voor aanvang van jouw expeditie)`
                         : 'Niet van toepassing — je hebt het volledige bedrag al in één keer betaald.'}
                     </p>
                   </div>
@@ -625,8 +638,55 @@ export default function BevestigReis() {
             </div>
           )}
 
-          {/* STAP 2B: DEADLINE VERSTREKEN */}
-          {participant && !isAlreadyPaid && isExpired && (
+          {/* SCHERM B: GEANNULEERD */}
+          {!isAutoConfirming && participant && isCancelled && (
+            <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border-2 border-red-200 space-y-6 text-center animate-fadeIn">
+              <div className="w-16 h-16 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+                <XCircle className="w-8 h-8" />
+              </div>
+
+              <div className="space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-red-100 text-red-800 text-xs font-bold uppercase tracking-wider">
+                  Inschrijving geannuleerd
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-display font-bold text-charcoal">
+                  Jouw reis en inschrijving zijn geannuleerd
+                </h1>
+                <p className="text-base text-charcoal/75 max-w-xl mx-auto leading-relaxed">
+                  Jammer dat je niet mee kan op <strong>{expeditieLabel}</strong>! We hebben je annulatie geregistreerd zodat jouw plekje naar iemand op de wachtlijst kan gaan.
+                </p>
+              </div>
+
+              <p className="text-xs sm:text-sm text-charcoal/60">
+                Heb je dit per ongeluk aangeklikt? Neem dan snel contact op via{' '}
+                <a href="mailto:daria@stepoutx.com" className="text-purple-accent font-semibold hover:underline">
+                  daria@stepoutx.com
+                </a>{' '}
+                of{' '}
+                <a
+                  href="https://www.instagram.com/step_out_x"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-purple-accent font-semibold hover:underline"
+                >
+                  Instagram (@step_out_x)
+                </a>
+                .
+              </p>
+
+              <div className="pt-2">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-charcoal text-white font-display font-bold text-sm hover:bg-charcoal/90 transition-all"
+                >
+                  Terug naar de website
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* SCHERM C: 24-UUR BEVESTIGINGSTERMIJN VERSTREKEN */}
+          {!isAutoConfirming && participant && isExpired && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border-2 border-amber-300 space-y-6 text-center animate-fadeIn">
               <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
                 <Clock className="w-8 h-8" />
@@ -649,8 +709,7 @@ export default function BevestigReis() {
                   <strong>Deelnemer:</strong> {participant.naam}
                 </p>
                 <p>
-                  <strong>Toegewezen expeditie:</strong>{' '}
-                  {participant.expeditie_datum || participant.toegewezen_reis}
+                  <strong>Toegewezen expeditie:</strong> {expeditieLabel}
                 </p>
               </div>
 
@@ -687,21 +746,382 @@ export default function BevestigReis() {
             </div>
           )}
 
-          {/* STAP 3: BEVESTIGINGSPAGINA ("YES! JIJ BENT GESELECTEERD!") */}
-          {participant && !isAlreadyPaid && !isExpired && (
+          {/* SCHERM 1: BEVESTIGEN OF ANNULEREN BINNEN 24 UUR (ZONDER BETALING) */}
+          {!isAutoConfirming &&
+            participant &&
+            !isAlreadyPaid &&
+            !isCancelled &&
+            !isExpired &&
+            !isConfirmedAwaitingPayment && (
+              <div className="space-y-6 animate-fadeIn">
+                {/* Enthousiaste Header + Gegevens + 24-uur aftelklok */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border border-charcoal/10 space-y-6">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-mint rounded-full text-xs sm:text-sm font-bold text-[#1F4E37]">
+                      <Sparkles className="w-4 h-4" />
+                      SELECTIE BEVESTIGD
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParticipant(null);
+                        setDecisionChoice(null);
+                        setPrijsChecked(false);
+                        setVoorwaardenChecked(false);
+                      }}
+                      className="text-xs font-medium text-charcoal/55 hover:text-charcoal underline"
+                    >
+                      Niet {participant.naam}? Wijzig naam
+                    </button>
+                  </div>
+
+                  <div>
+                    <h1 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold text-charcoal tracking-tight mb-3">
+                      YES! JIJ BENT GESELECTEERD!
+                    </h1>
+                    <p className="text-base sm:text-lg text-charcoal/80 leading-relaxed">
+                      Het avontuur kan bijna beginnen! Je hebt <strong>24 uur</strong> de tijd om jouw deelname hieronder te bevestigen (nog zonder meteen te moeten betalen).
+                    </p>
+                  </div>
+
+                  {/* Automatisch getoonde gegevens */}
+                  <div className="grid sm:grid-cols-3 gap-4 pt-1">
+                    <div className="p-4 rounded-2xl bg-lavender/35 border border-purple-accent/15">
+                      <p className="text-xs uppercase tracking-wider text-charcoal/60 font-semibold">
+                        Voor- en achternaam
+                      </p>
+                      <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
+                        {participant.naam}
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-mint/45 border border-[#1F4E37]/15">
+                      <p className="text-xs uppercase tracking-wider text-[#1F4E37]/80 font-semibold flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5" />
+                        Toegewezen expeditie
+                      </p>
+                      <p className="text-base sm:text-lg font-display font-bold text-[#1F4E37] mt-1">
+                        {expeditieLabel}
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-gray-50 border border-charcoal/10">
+                      <p className="text-xs uppercase tracking-wider text-charcoal/60 font-semibold">
+                        Totale prijs incl. btw
+                      </p>
+                      <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
+                        €{totaalBedragLabel} incl. btw
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 24-uur aftelklok vanaf vandaag 18:00 uur */}
+                  <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
+                          {countdownInfo.waitingForStart
+                            ? '(Je hebt 24 uur de tijd vanaf vandaag 18:00 uur om jouw deelname te bevestigen.)'
+                            : countdownInfo.days > 0
+                              ? `(Je hebt nog ${countdownInfo.days} ${countdownInfo.days === 1 ? 'dag' : 'dagen'} en ${countdownInfo.hours} uur om jouw deelname te bevestigen.)`
+                              : `(Je hebt nog ${countdownInfo.totalHours} uur en ${countdownInfo.minutes} minuten om jouw deelname te bevestigen.)`}
+                        </p>
+                        <p className="text-xs text-amber-900/75 mt-0.5">
+                          Deadline bevestiging: {countdownInfo.formattedDeadline}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(countdownInfo.totalHours).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          uur
+                        </span>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(countdownInfo.minutes).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          min
+                        </span>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(countdownInfo.seconds).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          sec
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* STAP 1: KEUZE BEVESTIGEN OF ANNULEREN + BOLLETJES */}
+                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-soft border border-charcoal/10 space-y-6">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-lavender flex items-center justify-center text-purple-accent font-display font-bold text-sm">
+                      1
+                    </div>
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-display font-bold text-charcoal">
+                        Stap 1: Bevestig of annuleer jouw plaats
+                      </h2>
+                      <p className="text-xs sm:text-sm text-charcoal/65">
+                        Duid hieronder jouw keuze aan binnen 24 uur. Na bevestiging kan je meteen of uiterlijk voor 5 december betalen.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Keuze-opties: Bevestigen of Annuleren */}
+                  <div className="space-y-3">
+                    <label
+                      className={`flex items-start gap-3.5 p-5 rounded-2xl border-2 cursor-pointer transition-all ${
+                        decisionChoice === 'bevestig'
+                          ? 'border-[#1F4E37] bg-mint/45 ring-4 ring-[#1F4E37]/10'
+                          : 'border-charcoal/15 bg-gray-50 hover:border-[#1F4E37]/50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="reisBeslissing"
+                        checked={decisionChoice === 'bevestig'}
+                        onChange={() => {
+                          setDecisionChoice('bevestig');
+                          setDecisionError(null);
+                        }}
+                        className="w-5 h-5 mt-0.5 text-[#1F4E37] focus:ring-[#1F4E37]/20 shrink-0 cursor-pointer"
+                      />
+                      <div>
+                        <span className="block text-base sm:text-lg font-display font-bold text-charcoal">
+                          Ik bevestig mijn reis op {expeditieLabel}
+                        </span>
+                        <span className="block text-xs sm:text-sm text-charcoal/70 mt-0.5">
+                          Yes! Ik wil mijn plekje vastleggen en ga daarna door naar het betalingsscherm.
+                        </span>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex items-start gap-3.5 p-5 rounded-2xl border-2 cursor-pointer transition-all ${
+                        decisionChoice === 'annuleer'
+                          ? 'border-red-400 bg-red-50/70 ring-4 ring-red-200/50'
+                          : 'border-charcoal/15 bg-gray-50 hover:border-red-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="reisBeslissing"
+                        checked={decisionChoice === 'annuleer'}
+                        onChange={() => {
+                          setDecisionChoice('annuleer');
+                          setDecisionError(null);
+                        }}
+                        className="w-5 h-5 mt-0.5 text-red-600 focus:ring-red-200 shrink-0 cursor-pointer"
+                      />
+                      <div>
+                        <span className="block text-base sm:text-lg font-display font-bold text-charcoal">
+                          Ik annuleer mijn reis en mijn inschrijving
+                        </span>
+                        <span className="block text-xs sm:text-sm text-charcoal/70 mt-0.5">
+                          Ik kan helaas niet mee en geef mijn plaats opnieuw vrij.
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* EXTRA VERPLICHTE BOLLETJES WANNEER 'IK BEVESTIG MIJN REIS' IS AANGEDUID */}
+                  {decisionChoice === 'bevestig' && (
+                    <div className="space-y-4 pt-3 border-t border-charcoal/10 animate-fadeIn">
+                      {/* Bolletje 1: Ik bevestig de betaling van €450 + info-streepje */}
+                      <div
+                        className={`p-4 sm:p-5 rounded-2xl border-2 transition-all ${
+                          prijsChecked
+                            ? 'border-emerald-400 bg-emerald-50/30'
+                            : 'border-charcoal/10 bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <label className="flex items-start gap-3.5 cursor-pointer flex-1">
+                            <input
+                              type="checkbox"
+                              checked={prijsChecked}
+                              onChange={(e) => {
+                                setPrijsChecked(e.target.checked);
+                                setDecisionError(null);
+                              }}
+                              className="w-5 h-5 mt-0.5 rounded-full border-charcoal/30 text-[#1F4E37] focus:ring-[#1F4E37]/20 shrink-0 cursor-pointer"
+                            />
+                            <span className="text-sm sm:text-base font-semibold text-charcoal leading-relaxed">
+                              Ik bevestig de betaling van €{totaalBedragLabel} *
+                            </span>
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => setShowPrijsInfo((prev) => !prev)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-purple-accent/25 text-xs font-semibold text-purple-accent hover:bg-lavender/40 transition-colors shrink-0"
+                            title="Meer info over betaaldeadline"
+                          >
+                            <Info className="w-3.5 h-3.5" />
+                            <span>Info</span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                showPrijsInfo ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {showPrijsInfo && (
+                          <div className="mt-3 ml-8 p-3 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/85 font-medium animate-fadeIn">
+                            — Voorschot moet betaald worden voor 5 december.
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Bolletje 2: Algemene voorwaarden */}
+                      <div
+                        id="voorwaarden-checkbox-card"
+                        className={`p-4 sm:p-5 rounded-2xl border-2 transition-all space-y-3 ${
+                          voorwaardenChecked
+                            ? 'border-emerald-400 bg-emerald-50/30'
+                            : 'border-charcoal/10 bg-gray-50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-charcoal/60 flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-purple-accent" />
+                            Algemene voorwaarden
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to="/algemene-voorwaarden"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-lavender/60 hover:bg-lavender text-purple-accent text-xs font-semibold transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Open voorwaarden
+                            </Link>
+                            <a
+                              href={VOORWAARDEN_PDF_PATH}
+                              download
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-charcoal/15 hover:bg-gray-100 text-charcoal text-xs font-semibold transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Download PDF
+                            </a>
+                          </div>
+                        </div>
+
+                        <label className="flex items-start gap-3.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={voorwaardenChecked}
+                            onChange={(e) => {
+                              setVoorwaardenChecked(e.target.checked);
+                              setDecisionError(null);
+                            }}
+                            className="w-5 h-5 mt-0.5 rounded border-charcoal/30 text-purple-accent focus:ring-purple-accent/20 shrink-0 cursor-pointer"
+                          />
+                          <span className="text-sm sm:text-base text-charcoal leading-relaxed">
+                            Ik heb de{' '}
+                            <Link
+                              to="/algemene-voorwaarden"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-purple-accent font-semibold hover:underline"
+                            >
+                              algemene voorwaarden
+                            </Link>
+                            , inclusief de betalings- en annuleringsvoorwaarden, gelezen en ga hiermee akkoord. *
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {decisionError && (
+                    <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-700 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                      <span>{decisionError}</span>
+                    </div>
+                  )}
+
+                  {/* Actieknop onderaan Stap 1 */}
+                  {decisionChoice === 'bevestig' && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingDecision}
+                      onClick={handleSubmitDecision}
+                      className={`w-full flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl font-display font-bold text-base sm:text-lg transition-all shadow-lg disabled:opacity-60 ${
+                        prijsChecked && voorwaardenChecked
+                          ? 'bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white hover:shadow-xl cursor-pointer'
+                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
+                      }`}
+                    >
+                      {isSubmittingDecision ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          Bevestiging opslaan...
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-5 h-5" />
+                          <span>Bevestig mijn reis &amp; ga naar betaling</span>
+                          <ArrowRight className="w-5 h-5" />
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {decisionChoice === 'annuleer' && (
+                    <button
+                      type="button"
+                      disabled={isSubmittingDecision}
+                      onClick={handleSubmitDecision}
+                      className="w-full flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-display font-bold text-base sm:text-lg transition-all shadow-md disabled:opacity-60"
+                    >
+                      {isSubmittingDecision ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          Annulatie verwerken...
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-5 h-5" />
+                          <span>Bevestig annulatie van mijn reis en inschrijving</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+          {/* SCHERM 2: BETALINGSSCHERM (NA BEVESTIGING, NOG NIET BETAALD) */}
+          {!isAutoConfirming && participant && isConfirmedAwaitingPayment && (
             <div className="space-y-6 animate-fadeIn">
-              {/* Enthousiaste Header Card */}
-              <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border border-charcoal/10 space-y-6">
+              {/* Enthousiaste Header met de exacte tekst van Daria */}
+              <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border-2 border-[#1F4E37]/20 space-y-6">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-mint rounded-full text-xs sm:text-sm font-bold text-[#1F4E37]">
-                    <Sparkles className="w-4 h-4" />
-                    SELECTIE BEVESTIGD
+                    <CheckCircle2 className="w-4 h-4" />
+                    REIS BEVESTIGD • NOG TE BETALEN
                   </span>
                   <button
                     type="button"
                     onClick={() => {
                       setParticipant(null);
-                      setVoorwaardenChecked(false);
                     }}
                     className="text-xs font-medium text-charcoal/55 hover:text-charcoal underline"
                   >
@@ -709,20 +1129,17 @@ export default function BevestigReis() {
                   </button>
                 </div>
 
-                <div>
-                  <h1 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold text-charcoal tracking-tight mb-3">
-                    YES! JIJ BENT GESELECTEERD!
+                <div className="space-y-3">
+                  <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-bold text-charcoal leading-tight">
+                    Yes! De eerste stap naar jouw PlotTwist-avontuur is gezet. Rond je betaling af en maak je klaar voor onvergetelijke herinneringen met zeven onbekenden!
                   </h1>
-                  <p className="text-base sm:text-lg text-charcoal/80 leading-relaxed">
-                    Het avontuur kan bijna beginnen! Om jouw deelname definitief te bevestigen, vragen we je om onderstaande stappen in orde te brengen.
-                  </p>
                 </div>
 
-                {/* Automatisch getoonde gegevens */}
-                <div className="grid sm:grid-cols-3 gap-4 pt-2">
+                {/* Overzichtskaartjes */}
+                <div className="grid sm:grid-cols-3 gap-4 pt-1">
                   <div className="p-4 rounded-2xl bg-lavender/35 border border-purple-accent/15">
                     <p className="text-xs uppercase tracking-wider text-charcoal/60 font-semibold">
-                      Voor- en achternaam
+                      Deelnemer
                     </p>
                     <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
                       {participant.naam}
@@ -732,159 +1149,26 @@ export default function BevestigReis() {
                   <div className="p-4 rounded-2xl bg-mint/45 border border-[#1F4E37]/15">
                     <p className="text-xs uppercase tracking-wider text-[#1F4E37]/80 font-semibold flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" />
-                      Toegewezen expeditie
+                      Bevestigde expeditie
                     </p>
                     <p className="text-base sm:text-lg font-display font-bold text-[#1F4E37] mt-1">
-                      {participant.expeditie_datum || participant.toegewezen_reis}
+                      {expeditieLabel}
                     </p>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-gray-50 border border-charcoal/10">
-                    <p className="text-xs uppercase tracking-wider text-charcoal/60 font-semibold">
-                      Totale prijs incl. btw
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                    <p className="text-xs uppercase tracking-wider text-amber-900/75 font-semibold flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      Voorschot betalen voor
                     </p>
-                    <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
-                      €{(participant.totaal_bedrag ?? 450).toFixed(2).replace('.00', '')} incl. btw
+                    <p className="text-base sm:text-lg font-display font-bold text-amber-950 mt-1">
+                      5 december 2026
                     </p>
-                  </div>
-                </div>
-
-                {/* Automatische Countdown */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start sm:items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                      <Clock className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
-                        (Je hebt nog {countdownInfo.days}{' '}
-                        {countdownInfo.days === 1 ? 'dag' : 'dagen'} en {countdownInfo.hours} uur om jouw deelname te bevestigen.)
-                      </p>
-                      <p className="text-xs text-amber-900/75 mt-0.5">
-                        Deadline: {countdownInfo.formattedDeadline}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                    <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                      <span className="block text-base font-display font-bold text-charcoal leading-none">
-                        {countdownInfo.days}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                        dagen
-                      </span>
-                    </div>
-                    <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                      <span className="block text-base font-display font-bold text-charcoal leading-none">
-                        {countdownInfo.hours}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                        uur
-                      </span>
-                    </div>
-                    <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                      <span className="block text-base font-display font-bold text-charcoal leading-none">
-                        {countdownInfo.minutes}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                        min
-                      </span>
-                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* STAP 4: ALGEMENE VOORWAARDEN (VERPLICHT VÓÓR BETALING) */}
-              <div
-                id="voorwaarden-checkbox-card"
-                className={`bg-white rounded-3xl p-6 sm:p-8 shadow-soft border-2 transition-all ${
-                  voorwaardenChecked
-                    ? 'border-emerald-400 bg-emerald-50/15'
-                    : voorwaardenError
-                      ? 'border-red-400'
-                      : 'border-charcoal/10'
-                }`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-lavender flex items-center justify-center text-purple-accent font-display font-bold text-sm">
-                      1
-                    </div>
-                    <h2 className="text-lg sm:text-xl font-display font-bold text-charcoal">
-                      Stap 1: Algemene voorwaarden aanvaarden
-                    </h2>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to="/algemene-voorwaarden"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lavender/60 hover:bg-lavender text-purple-accent text-xs font-semibold transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open voorwaarden
-                    </Link>
-                    <a
-                      href={VOORWAARDEN_PDF_PATH}
-                      download
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-charcoal text-xs font-semibold transition-colors"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Download PDF
-                    </a>
-                  </div>
-                </div>
-
-                <label className="flex items-start gap-3.5 p-4 rounded-2xl bg-gray-50 hover:bg-lavender/20 border border-charcoal/10 cursor-pointer transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={voorwaardenChecked}
-                    disabled={isSavingVoorwaarden}
-                    onChange={(e) => handleToggleVoorwaarden(e.target.checked)}
-                    className="w-5 h-5 mt-0.5 rounded border-charcoal/30 text-purple-accent focus:ring-purple-accent/20 shrink-0 cursor-pointer"
-                  />
-                  <span className="text-sm sm:text-base text-charcoal leading-relaxed">
-                    Ik heb de{' '}
-                    <Link
-                      to="/algemene-voorwaarden"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-purple-accent font-semibold hover:underline"
-                    >
-                      algemene voorwaarden
-                    </Link>
-                    , inclusief de betalings- en annuleringsvoorwaarden, gelezen en ga hiermee akkoord. *
-                  </span>
-                </label>
-
-                {isSavingVoorwaarden && (
-                  <p className="mt-3 text-xs text-charcoal/60 flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-accent" />
-                    Akkoord registreren...
-                  </p>
-                )}
-
-                {voorwaardenChecked && !isSavingVoorwaarden && (
-                  <div className="mt-3 flex items-center gap-2 text-xs sm:text-sm text-emerald-700 font-medium">
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>
-                      Akkoord geregistreerd op naam van <strong>{participant.naam}</strong> ({VOORWAARDEN_VERSIE}). Je kan nu hieronder je betaaloptie kiezen.
-                    </span>
-                  </div>
-                )}
-
-                {voorwaardenError && (
-                  <div className="mt-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-700 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                    <span>{voorwaardenError}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* STAP 5: TWEE BETAALOPTIES (DIRECT NAAR MOLLIE) */}
+              {/* BETAALOPTIES (DIRECT NAAR MOLLIE) */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-soft border border-charcoal/10 space-y-6">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-mint flex items-center justify-center text-[#1F4E37] font-display font-bold text-sm">
@@ -892,10 +1176,10 @@ export default function BevestigReis() {
                   </div>
                   <div>
                     <h2 className="text-lg sm:text-xl font-display font-bold text-charcoal">
-                      Stap 2: Kies jouw bedrag en betaal via Mollie
+                      Kies jouw betaaloptie
                     </h2>
                     <p className="text-xs sm:text-sm text-charcoal/65">
-                      Klik op jouw gewenste optie om meteen naar de veilige Mollie-betaalpagina te gaan. Na je betaling keer je automatisch terug en wordt je deelname direct bevestigd!
+                      Klik op jouw gewenste optie om direct naar de veilige Mollie-betaalpagina te gaan. Na betaling keer je automatisch terug en wordt je betaling direct geregistreerd.
                     </p>
                   </div>
                 </div>
@@ -904,7 +1188,7 @@ export default function BevestigReis() {
                   <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <span>
-                      Je bent teruggekeerd naar de bevestigingspagina. Vink hierboven de algemene voorwaarden aan en klik op je betaaloptie om je betaling via Mollie af te ronden.
+                      Je bent teruggekeerd naar het betalingsscherm. Klik hieronder op één van de betaalopties om je betaling via Mollie af te ronden.
                     </span>
                   </div>
                 )}
@@ -943,7 +1227,7 @@ export default function BevestigReis() {
 
                         {showVoorschotInfo && (
                           <div className="mt-2.5 p-3.5 rounded-2xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/80 leading-relaxed animate-fadeIn">
-                            Het resterende bedrag van €200 dient uiterlijk twee maanden voor aanvang van jouw expeditie betaald te worden. Je ontvangt hiervoor tijdig een betalingsherinnering.
+                            Het resterende bedrag van €200 dient uiterlijk <strong>{remainingTermText}</strong> voor aanvang van jouw expeditie betaald te worden (ten laatste op <strong>{remainingDueDateText}</strong>). Je ontvangt hiervoor tijdig een betalingsherinnering.
                           </div>
                         )}
                       </div>
@@ -953,11 +1237,7 @@ export default function BevestigReis() {
                       type="button"
                       disabled={redirectingOption !== null}
                       onClick={() => handlePayWithMollie('voorschot')}
-                      className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl font-display font-bold text-base transition-all shadow-md disabled:opacity-60 ${
-                        voorwaardenChecked
-                          ? 'bg-purple-accent hover:bg-purple-accent/90 text-white hover:shadow-lg cursor-pointer'
-                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
-                      }`}
+                      className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-purple-accent hover:bg-purple-accent/90 text-white font-display font-bold text-base transition-all shadow-md hover:shadow-lg disabled:opacity-60 cursor-pointer"
                     >
                       {redirectingOption === 'voorschot' ? (
                         <>
@@ -995,11 +1275,7 @@ export default function BevestigReis() {
                       type="button"
                       disabled={redirectingOption !== null}
                       onClick={() => handlePayWithMollie('volledig')}
-                      className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl font-display font-bold text-base transition-all shadow-md disabled:opacity-60 ${
-                        voorwaardenChecked
-                          ? 'bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white hover:shadow-lg cursor-pointer'
-                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
-                      }`}
+                      className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white font-display font-bold text-base transition-all shadow-md hover:shadow-lg disabled:opacity-60 cursor-pointer"
                     >
                       {redirectingOption === 'volledig' ? (
                         <>

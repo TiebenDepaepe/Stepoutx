@@ -36,7 +36,7 @@ interface AdminBetalingenProps {
   onRefresh: () => void;
 }
 
-const DEFAULT_DEADLINE_ISO = '2026-12-05T23:59';
+const DEFAULT_DEADLINE_ISO = '2026-12-02T18:00';
 
 const CHRONOLOGICAL_WEEKS = [
   '1 - 6 februari',
@@ -261,7 +261,7 @@ export function AdminBetalingen({
     const tripDeadlineIso =
       reisDeadlines[p.toegewezenReis] ||
       reisDeadlines[getBaseWeek(p.toegewezenReis)] ||
-      '2026-12-05T23:59:59+01:00';
+      '2026-12-02T18:00:00+01:00';
 
     return {
       betaling_status: (p.primary.betaling_status || 'Wacht op bevestiging') as BetalingStatus,
@@ -613,7 +613,7 @@ export function AdminBetalingen({
               toDatetimeLocalValue(
                 reisDeadlines[group.tripKey] ||
                   reisDeadlines[getBaseWeek(group.tripKey)] ||
-                  '2026-12-05T23:59:59+01:00'
+                  '2026-12-02T18:00:00+01:00'
               );
 
             return (
@@ -730,10 +730,13 @@ export function AdminBetalingen({
                             ? 'bg-emerald-50/40 border-emerald-300'
                             : draft.betaling_status === 'Voorschot betaald'
                               ? 'bg-green-50/40 border-green-300'
-                              : draft.betaling_status === 'Betaaltermijn verstreken' ||
-                                  draft.betaling_status === 'Betaling mislukt'
-                                ? 'bg-red-50/30 border-red-200'
-                                : 'bg-gray-50/60 border-gray-200'
+                              : draft.betaling_status === 'Bevestigd (nog niet betaald)'
+                                ? 'bg-purple-50/40 border-purple-300'
+                                : draft.betaling_status === 'Geannuleerd' ||
+                                    draft.betaling_status === 'Betaaltermijn verstreken' ||
+                                    draft.betaling_status === 'Betaling mislukt'
+                                  ? 'bg-red-50/30 border-red-200'
+                                  : 'bg-gray-50/60 border-gray-200'
                         }`}
                       >
                         {/* Bovenste balk: Naam, Status, Snelle actieknoppen */}

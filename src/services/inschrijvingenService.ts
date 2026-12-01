@@ -396,9 +396,11 @@ export function getStatusColor(status: NonNullable<Inschrijving['status']>): str
 
 export const BETALING_STATUSSEN: BetalingStatus[] = [
   'Wacht op bevestiging',
+  'Bevestigd (nog niet betaald)',
   'Algemene voorwaarden aanvaard',
   'Voorschot betaald',
   'Volledig betaald',
+  'Geannuleerd',
   'Betaaltermijn verstreken',
   'Betaling mislukt',
 ];
@@ -409,8 +411,12 @@ export function getBetalingStatusColor(status?: BetalingStatus | string | null):
       return 'bg-emerald-100 text-emerald-800 border-emerald-300';
     case 'Voorschot betaald':
       return 'bg-green-100 text-green-800 border-green-300';
+    case 'Bevestigd (nog niet betaald)':
+      return 'bg-purple-100 text-purple-800 border-purple-300';
     case 'Algemene voorwaarden aanvaard':
       return 'bg-sky-100 text-sky-800 border-sky-300';
+    case 'Geannuleerd':
+      return 'bg-red-100 text-red-800 border-red-300';
     case 'Betaaltermijn verstreken':
       return 'bg-amber-100 text-amber-900 border-amber-300';
     case 'Betaling mislukt':
@@ -422,11 +428,21 @@ export function getBetalingStatusColor(status?: BetalingStatus | string | null):
 }
 
 /**
- * Berekent automatisch de uiterste betaaldatum voor het resterende bedrag
- * (2 maanden vóór aanvang van de expeditie).
+ * Berekent automatisch de uiterste betaaldatum voor het resterende bedrag:
+ * - Voor de februari-reis: uiterlijk 1 maand vóór aanvang (1 januari 2027)
+ * - Voor april- en overige reizen: uiterlijk 2 maanden vóór aanvang
  */
+export function isFebruariExpeditie(expeditieDatum?: string | null): boolean {
+  return (expeditieDatum || '').toLowerCase().includes('februari');
+}
+
 export function calculateDefaultRemainingPaymentDate(expeditieDatum?: string | null): string {
-  if (!expeditieDatum) return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+  const isFeb = isFebruariExpeditie(expeditieDatum);
+  const fallback = isFeb
+    ? 'Uiterlijk 1 maand voor aanvang van je expeditie'
+    : 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+
+  if (!expeditieDatum) return fallback;
   const clean = expeditieDatum.replace(/\s*\(Reis\s+\d+\)$/i, '').trim().toLowerCase();
 
   const monthNames = [
@@ -447,19 +463,20 @@ export function calculateDefaultRemainingPaymentDate(expeditieDatum?: string | n
   // Match patronen zoals "1 - 6 februari" of "29 maart - 3 april"
   const firstPartMatch = clean.match(/^(\d{1,2})\s+([a-z]+)?\s*-\s*\d{1,2}\s+([a-z]+)/i);
   if (!firstPartMatch) {
-    return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+    return fallback;
   }
 
   const startDay = parseInt(firstPartMatch[1], 10);
   const startMonthName = (firstPartMatch[2] || firstPartMatch[3] || '').toLowerCase();
   const startMonthIndex = monthNames.indexOf(startMonthName);
   if (startMonthIndex === -1) {
-    return 'Uiterlijk 2 maanden voor aanvang van je expeditie';
+    return fallback;
   }
 
+  const monthsBefore = isFeb ? 1 : 2;
   // Alle 2027 expedities (feb t/m sep 2027)
   const startDate = new Date(2027, startMonthIndex, startDay);
-  const dueDate = new Date(startDate.getFullYear(), startDate.getMonth() - 2, startDate.getDate());
+  const dueDate = new Date(startDate.getFullYear(), startDate.getMonth() - monthsBefore, startDate.getDate());
 
   return `${dueDate.getDate()} ${monthNames[dueDate.getMonth()]} ${dueDate.getFullYear()}`;
 }
@@ -478,6 +495,36 @@ export async function lookupDeelnemerBevestiging(
 
   if (error) {
     console.error('Error in lookupDeelnemerBevestiging:', error);
+    return { data: null, error: new Error(error.message) };
+  }
+
+  return { data: data as DeelnemerBevestigingLookup, error: null };
+}
+
+/**
+ * Publieke RPC: Bevestig reis (zonder betaling) of annuleer reis & inschrijving.
+ */
+export async function submitReisBeslissing(
+  inschrijvingId: string,
+  voornaam: string,
+  achternaam: string,
+  actie: 'bevestig' | 'annuleer',
+  prijsAkkoord = false,
+  voorwaardenAkkoord = false,
+  versie = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV'
+): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
+  const { data, error } = await supabase.rpc('submit_reis_beslissing', {
+    p_inschrijving_id: inschrijvingId,
+    p_voornaam: voornaam.trim(),
+    p_achternaam: achternaam.trim(),
+    p_actie: actie,
+    p_prijs_akkoord: prijsAkkoord,
+    p_voorwaarden_akkoord: voorwaardenAkkoord,
+    p_versie: versie,
+  });
+
+  if (error) {
+    console.error('Error in submitReisBeslissing:', error);
     return { data: null, error: new Error(error.message) };
   }
 
