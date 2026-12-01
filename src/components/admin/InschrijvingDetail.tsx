@@ -659,7 +659,7 @@ export function InschrijvingDetail({
                       ? format(new Date(inschrijving.uiterste_bevestigingsdatum), "d MMMM yyyy 'om' HH:mm", {
                           locale: nl,
                         })
-                      : '2 december 2026 om 18:00'}{' '}
+                      : '2 december 2026 om 21:00'}{' '}
                     • Resterend saldo:{' '}
                     {inschrijving.uiterste_resterende_betaaldatum ||
                       calculateDefaultRemainingPaymentDate(inschrijving.toegewezen_reis)}

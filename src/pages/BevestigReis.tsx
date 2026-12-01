@@ -37,8 +37,7 @@ const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZs
 const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
-const DEFAULT_COUNTDOWN_START_ISO = '2026-12-01T18:00:00+01:00';
-const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-02T18:00:00+01:00';
+const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-02T21:00:00+01:00';
 export const BEVESTIGING_STORAGE_KEY = 'plottwist_bevestiging_sessie_v1';
 const PENDING_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 uur
 
@@ -242,16 +241,10 @@ export default function BevestigReis() {
     setParticipant(data);
   };
 
-  // Bereken 24-uur aftelklok (vanaf 1 december 18:00 uur tot 2 december 18:00 uur, of aangepaste deadline)
+  // Bereken live aftelklok tot de bevestigingsdeadline (standaard 2 december 2026 om 21:00 uur)
   const countdownInfo = useMemo(() => {
     const deadlineIso = participant?.uiterste_bevestigingsdatum || DEFAULT_CONFIRM_DEADLINE_ISO;
     const deadlineDate = new Date(deadlineIso);
-    const defaultStartDate = new Date(DEFAULT_COUNTDOWN_START_ISO);
-    const defaultEndDate = new Date(DEFAULT_CONFIRM_DEADLINE_ISO);
-
-    const isDefault24hWindow =
-      Math.abs(deadlineDate.getTime() - defaultEndDate.getTime()) < 60 * 1000;
-    const waitingForStart = isDefault24hWindow && nowMs < defaultStartDate.getTime();
 
     const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
       day: 'numeric',
@@ -265,7 +258,6 @@ export default function BevestigReis() {
     if (rawDiffMs <= 0) {
       return {
         expired: true,
-        waitingForStart: false,
         days: 0,
         hours: 0,
         totalHours: 0,
@@ -275,10 +267,7 @@ export default function BevestigReis() {
       };
     }
 
-    // Voor vandaag 18:00 tonen we 24 uur (klok start om 18:00 uur en telt 24u af t.e.m. morgen 18:00)
-    const effectiveDiffMs = waitingForStart ? 24 * 60 * 60 * 1000 : rawDiffMs;
-
-    const totalSeconds = Math.floor(effectiveDiffMs / 1000);
+    const totalSeconds = Math.floor(rawDiffMs / 1000);
     const days = Math.floor(totalSeconds / (60 * 60 * 24));
     const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / 3600);
     const totalHours = Math.floor(totalSeconds / 3600);
@@ -287,7 +276,6 @@ export default function BevestigReis() {
 
     return {
       expired: false,
-      waitingForStart,
       days,
       hours,
       totalHours,
@@ -780,7 +768,7 @@ export default function BevestigReis() {
                       YES! JIJ BENT GESELECTEERD!
                     </h1>
                     <p className="text-base sm:text-lg text-charcoal/80 leading-relaxed">
-                      Het avontuur kan bijna beginnen! Je hebt <strong>24 uur</strong> de tijd om jouw deelname hieronder te bevestigen (nog zonder meteen te moeten betalen).
+                      Het avontuur kan bijna beginnen! Bevestig hieronder jouw deelname vóór de deadline (nog zonder meteen te moeten betalen).
                     </p>
                   </div>
 
@@ -815,7 +803,7 @@ export default function BevestigReis() {
                     </div>
                   </div>
 
-                  {/* 24-uur aftelklok vanaf vandaag 18:00 uur */}
+                  {/* Live aftelklok tot 2 december 21:00 uur */}
                   <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-start sm:items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
@@ -823,11 +811,9 @@ export default function BevestigReis() {
                       </div>
                       <div>
                         <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
-                          {countdownInfo.waitingForStart
-                            ? '(Je hebt 24 uur de tijd vanaf vandaag 18:00 uur om jouw deelname te bevestigen.)'
-                            : countdownInfo.days > 0
-                              ? `(Je hebt nog ${countdownInfo.days} ${countdownInfo.days === 1 ? 'dag' : 'dagen'} en ${countdownInfo.hours} uur om jouw deelname te bevestigen.)`
-                              : `(Je hebt nog ${countdownInfo.totalHours} uur en ${countdownInfo.minutes} minuten om jouw deelname te bevestigen.)`}
+                          {countdownInfo.days > 0
+                            ? `(Je hebt nog ${countdownInfo.days} ${countdownInfo.days === 1 ? 'dag' : 'dagen'} en ${countdownInfo.hours} uur om jouw deelname te bevestigen.)`
+                            : `(Je hebt nog ${countdownInfo.totalHours} uur en ${countdownInfo.minutes} minuten om jouw deelname te bevestigen.)`}
                         </p>
                         <p className="text-xs text-amber-900/75 mt-0.5">
                           Deadline bevestiging: {countdownInfo.formattedDeadline}
@@ -940,7 +926,7 @@ export default function BevestigReis() {
                   {/* EXTRA VERPLICHTE BOLLETJES WANNEER 'IK BEVESTIG MIJN REIS' IS AANGEDUID */}
                   {decisionChoice === 'bevestig' && (
                     <div className="space-y-4 pt-3 border-t border-charcoal/10 animate-fadeIn">
-                      {/* Bolletje 1: Ik bevestig de betaling van €450 + info-streepje */}
+                      {/* Bolletje 1: Ik bevestig mijn betaling van €450 inclusief btw + info */}
                       <div
                         className={`p-4 sm:p-5 rounded-2xl border-2 transition-all ${
                           prijsChecked
@@ -960,7 +946,7 @@ export default function BevestigReis() {
                               className="w-5 h-5 mt-0.5 rounded-full border-charcoal/30 text-[#1F4E37] focus:ring-[#1F4E37]/20 shrink-0 cursor-pointer"
                             />
                             <span className="text-sm sm:text-base font-semibold text-charcoal leading-relaxed">
-                              Ik bevestig de betaling van €{totaalBedragLabel} *
+                              Ik bevestig mijn betaling van €{totaalBedragLabel} inclusief btw *
                             </span>
                           </label>
 
@@ -982,12 +968,12 @@ export default function BevestigReis() {
 
                         {showPrijsInfo && (
                           <div className="mt-3 ml-8 p-3 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/85 font-medium animate-fadeIn">
-                            — Voorschot moet betaald worden voor 5 december.
+                            Het voorschot van €250 moet betaald worden voor 5 december.
                           </div>
                         )}
                       </div>
 
-                      {/* Bolletje 2: Algemene voorwaarden */}
+                      {/* Bolletje 2: Algemene voorwaarden & privacyverklaring */}
                       <div
                         id="voorwaarden-checkbox-card"
                         className={`p-4 sm:p-5 rounded-2xl border-2 transition-all space-y-3 ${
@@ -999,7 +985,7 @@ export default function BevestigReis() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-charcoal/60 flex items-center gap-1.5">
                             <ShieldCheck className="w-4 h-4 text-purple-accent" />
-                            Algemene voorwaarden
+                            Algemene voorwaarden &amp; privacyverklaring
                           </span>
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
@@ -1010,6 +996,15 @@ export default function BevestigReis() {
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               Open voorwaarden
+                            </Link>
+                            <Link
+                              to="/privacybeleid"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-lavender/40 hover:bg-lavender text-purple-accent text-xs font-semibold transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Privacyverklaring
                             </Link>
                             <a
                               href={VOORWAARDEN_PDF_PATH}
@@ -1033,7 +1028,7 @@ export default function BevestigReis() {
                             className="w-5 h-5 mt-0.5 rounded border-charcoal/30 text-purple-accent focus:ring-purple-accent/20 shrink-0 cursor-pointer"
                           />
                           <span className="text-sm sm:text-base text-charcoal leading-relaxed">
-                            Ik heb de{' '}
+                            Ik ga akkoord met de{' '}
                             <Link
                               to="/algemene-voorwaarden"
                               target="_blank"
@@ -1042,8 +1037,18 @@ export default function BevestigReis() {
                               className="text-purple-accent font-semibold hover:underline"
                             >
                               algemene voorwaarden
+                            </Link>{' '}
+                            en heb kennisgenomen van de{' '}
+                            <Link
+                              to="/privacybeleid"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-purple-accent font-semibold hover:underline"
+                            >
+                              privacyverklaring
                             </Link>
-                            , inclusief de betalings- en annuleringsvoorwaarden, gelezen en ga hiermee akkoord. *
+                            . *
                           </span>
                         </label>
                       </div>
