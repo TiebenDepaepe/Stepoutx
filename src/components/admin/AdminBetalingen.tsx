@@ -39,7 +39,9 @@ interface AdminBetalingenProps {
 const DEFAULT_DEADLINE_ISO = '2026-12-02T21:00';
 
 const CHRONOLOGICAL_WEEKS = [
+  '31 januari - 5 februari',
   '1 - 6 februari',
+  '28 maart - 2 april',
   '29 maart - 3 april',
   '5 - 10 april',
   '20 - 25 juni',

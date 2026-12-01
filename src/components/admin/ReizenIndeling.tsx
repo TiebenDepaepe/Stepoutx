@@ -54,7 +54,9 @@ interface ReizenIndelingProps {
 
 // Chronologische volgorde van alle PlotTwist-weken
 const CHRONOLOGICAL_WEEKS = [
+  '31 januari - 5 februari',
   '1 - 6 februari',
+  '28 maart - 2 april',
   '29 maart - 3 april',
   '5 - 10 april',
   '20 - 25 juni',
@@ -143,7 +145,9 @@ export function ReizenIndeling({
   const [destinationFilter, setDestinationFilter] = useState<'all' | 'nl_de' | 'it'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedWeeks, setExpandedWeeks] = useState<Record<string, boolean>>({
+    '31 januari - 5 februari': true,
     '1 - 6 februari': true,
+    '28 maart - 2 april': true,
     '29 maart - 3 april': true,
     '5 - 10 april': true,
   });
