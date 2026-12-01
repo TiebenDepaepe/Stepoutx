@@ -26,17 +26,36 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/8R6WjZurLR5T4qdUnAwiy';
-const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/c4a3uBnmZWW8S46UugnJs';
+// Productie betaallinks (terugzetten na testen):
+// const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/8R6WjZurLR5T4qdUnAwiy';
+// const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/c4a3uBnmZWW8S46UugnJs';
+// Tijdelijke testlink voor beide opties:
+const MOLLIE_VOORSCHOT_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
+const MOLLIE_VOLLEDIG_URL = 'https://payment-links.mollie.com/payment/Yg75R9UZsQD9ZnawJB7um';
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
-const STORAGE_KEY = 'plottwist_bevestiging_sessie_v1';
+export const BEVESTIGING_STORAGE_KEY = 'plottwist_bevestiging_sessie_v1';
+const PENDING_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 uur
 
-interface StoredSession {
+export interface StoredBevestigingSession {
   voornaam: string;
   achternaam: string;
   inschrijvingId: string;
-  chosenOption?: 'voorschot' | 'volledig';
+  chosenOption: 'voorschot' | 'volledig';
+  pendingPayment: boolean;
+  startedAt: number;
+}
+
+function isBrowserBackForwardNavigation(): boolean {
+  try {
+    const entries = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (entries && entries.length > 0) {
+      return entries[0].type === 'back_forward';
+    }
+  } catch {
+    // Ignore unsupported browsers
+  }
+  return false;
 }
 
 export default function BevestigReis() {
@@ -60,8 +79,9 @@ export default function BevestigReis() {
   const [showVoorschotInfo, setShowVoorschotInfo] = useState(false);
 
   // Betalingsflow state
-  const [activePaymentOption, setActivePaymentOption] = useState<'voorschot' | 'volledig' | null>(null);
-  const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
+  const [redirectingOption, setRedirectingOption] = useState<'voorschot' | 'volledig' | null>(null);
+  const [isAutoConfirming, setIsAutoConfirming] = useState(false);
+  const [returnedWithoutPaymentNotice, setReturnedWithoutPaymentNotice] = useState(false);
 
   // Live countdown klok
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -73,22 +93,76 @@ export default function BevestigReis() {
     return () => clearInterval(timer);
   }, []);
 
-  // Controleer bij terugkeer van Mollie (?betaald=1 of ?status=paid) of er een opgeslagen sessie is
+  // Reset laadknop als bezoeker via de browser-terugknop (bfcache) terugkeert zonder te betalen
   useEffect(() => {
-    const isPaidRedirect =
-      searchParams.get('betaald') === '1' ||
-      searchParams.get('status') === 'paid' ||
-      searchParams.get('success') === '1';
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setRedirectingOption(null);
+        setReturnedWithoutPaymentNotice(true);
+        try {
+          const raw = localStorage.getItem(BEVESTIGING_STORAGE_KEY);
+          if (raw) {
+            const session: StoredBevestigingSession = JSON.parse(raw);
+            localStorage.setItem(
+              BEVESTIGING_STORAGE_KEY,
+              JSON.stringify({ ...session, pendingPayment: false })
+            );
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
-    const rawSession = localStorage.getItem(STORAGE_KEY);
+  // Automatische afhandeling wanneer Mollie terugstuurt naar de website
+  useEffect(() => {
+    const rawSession = localStorage.getItem(BEVESTIGING_STORAGE_KEY);
     if (!rawSession) return;
 
     try {
-      const session: StoredSession = JSON.parse(rawSession);
-      if (session.voornaam && session.achternaam && isPaidRedirect) {
+      const session: StoredBevestigingSession = JSON.parse(rawSession);
+      const isFresh =
+        typeof session.startedAt === 'number' &&
+        Date.now() - session.startedAt < PENDING_MAX_AGE_MS;
+
+      const hasPaidQueryParam =
+        searchParams.get('betaald') === '1' ||
+        searchParams.get('status') === 'paid' ||
+        searchParams.get('success') === '1';
+
+      if (!session.voornaam || !session.achternaam || !session.inschrijvingId) return;
+
+      // Als de deelnemer net via Mollie terugkeert (pendingPayment=true en geen browser 'terug'-knop)
+      if ((session.pendingPayment && isFresh) || hasPaidQueryParam) {
+        const isBackForward = !hasPaidQueryParam && isBrowserBackForwardNavigation();
+
         setVoornaam(session.voornaam);
         setAchternaam(session.achternaam);
+
+        if (isBackForward) {
+          // Deelnemer klikte op browser-terugknop: herstel ingevulde pagina zonder al als betaald te markeren
+          localStorage.setItem(
+            BEVESTIGING_STORAGE_KEY,
+            JSON.stringify({ ...session, pendingPayment: false })
+          );
+          (async () => {
+            setIsLookingUp(true);
+            const lookup = await lookupDeelnemerBevestiging(session.voornaam, session.achternaam);
+            if (lookup.data?.found) {
+              setParticipant(lookup.data);
+              setReturnedWithoutPaymentNotice(true);
+            }
+            setIsLookingUp(false);
+          })();
+          return;
+        }
+
+        // Mollie heeft teruggestuurd -> betaling is in orde -> automatisch bevestigen in database!
         (async () => {
+          setIsAutoConfirming(true);
           setIsLookingUp(true);
           const optie = session.chosenOption || 'voorschot';
           const { data } = await registerDeelnemerBetaling(
@@ -98,6 +172,9 @@ export default function BevestigReis() {
             optie,
             true
           );
+
+          localStorage.removeItem(BEVESTIGING_STORAGE_KEY);
+
           if (data && data.found) {
             setParticipant(data);
           } else {
@@ -106,12 +183,16 @@ export default function BevestigReis() {
               setParticipant(lookup.data);
             }
           }
+
+          setIsAutoConfirming(false);
           setIsLookingUp(false);
-          setSearchParams({}, { replace: true });
+          if (hasPaidQueryParam) {
+            setSearchParams({}, { replace: true });
+          }
         })();
       }
     } catch {
-      // Ignore corrupt localStorage
+      localStorage.removeItem(BEVESTIGING_STORAGE_KEY);
     }
   }, [searchParams, setSearchParams]);
 
@@ -133,7 +214,8 @@ export default function BevestigReis() {
     setVoorwaardenChecked(false);
     setVoorwaardenSavedAt(null);
     setVoorwaardenError(null);
-    setActivePaymentOption(null);
+    setRedirectingOption(null);
+    setReturnedWithoutPaymentNotice(false);
 
     const { data, error } = await lookupDeelnemerBevestiging(cleanVoornaam, cleanAchternaam);
     setIsLookingUp(false);
@@ -249,24 +331,8 @@ export default function BevestigReis() {
     );
   };
 
-  // Kies betaaloptie in Stap 2 (slaat de keuze meteen op in de database)
-  const handleSelectPaymentOption = async (optie: 'voorschot' | 'volledig') => {
-    setActivePaymentOption(optie);
-    setVoorwaardenError(null);
-
-    if (participant?.id && voorwaardenChecked) {
-      await registerDeelnemerBetaling(participant.id, voornaam, achternaam, optie, false);
-    }
-
-    setTimeout(() => {
-      document.getElementById('bevestig-betaling-balk')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 100);
-  };
-
-  // Open de juiste Mollie betaallink voor de gekozen optie
-  const handleOpenMollieLink = async () => {
-    if (!activePaymentOption) return;
-
+  // Zodra deelnemer een betaaloptie kiest: sla keuze op en stuur automatisch door naar de juiste Mollie betaallink
+  const handlePayWithMollie = async (optie: 'voorschot' | 'volledig') => {
     if (!voorwaardenChecked) {
       setVoorwaardenError(
         'Vink eerst het selectievakje van de algemene voorwaarden aan voordat je doorgaat naar de betaling.'
@@ -277,6 +343,9 @@ export default function BevestigReis() {
     }
 
     if (!participant?.id) return;
+
+    setRedirectingOption(optie);
+    setVoorwaardenError(null);
 
     // Zorg dat het akkoord zeker opgeslagen is in de database
     if (!voorwaardenSavedAt && !participant.bevestiging_voorwaarden_akkoord) {
@@ -289,58 +358,29 @@ export default function BevestigReis() {
       );
       setIsSavingVoorwaarden(false);
       if (!res.success) {
+        setRedirectingOption(null);
         setVoorwaardenError('Kon het akkoord met de algemene voorwaarden niet registreren.');
         return;
       }
     }
 
-    // Sla sessie op in localStorage en registreer de gekozen optie in de database
-    const session: StoredSession = {
+    // Sla sessie op in localStorage zodat we bij terugkeer van Mollie automatisch op hun bevestiging uitkomen
+    const session: StoredBevestigingSession = {
       voornaam: voornaam.trim(),
       achternaam: achternaam.trim(),
       inschrijvingId: participant.id,
-      chosenOption: activePaymentOption,
+      chosenOption: optie,
+      pendingPayment: true,
+      startedAt: Date.now(),
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    localStorage.setItem(BEVESTIGING_STORAGE_KEY, JSON.stringify(session));
 
-    await registerDeelnemerBetaling(participant.id, voornaam, achternaam, activePaymentOption, false);
+    // Registreer de gekozen betaaloptie alvast in de database
+    await registerDeelnemerBetaling(participant.id, voornaam, achternaam, optie, false);
 
-    const paymentUrl =
-      activePaymentOption === 'voorschot' ? MOLLIE_VOORSCHOT_URL : MOLLIE_VOLLEDIG_URL;
-    window.open(paymentUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  // Bevestig afgeronde betaling (gebruikt automatisch de in Stap 2 gekozen optie)
-  const handleCompletePaymentConfirmation = async () => {
-    if (!activePaymentOption) return;
-
-    if (!voorwaardenChecked) {
-      setVoorwaardenError(
-        'Vink eerst het selectievakje van de algemene voorwaarden aan voordat je jouw betaling bevestigt.'
-      );
-      document.getElementById('voorwaarden-checkbox-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    if (!participant?.id) return;
-
-    setIsConfirmingPayment(true);
-    const { data, error } = await registerDeelnemerBetaling(
-      participant.id,
-      voornaam,
-      achternaam,
-      activePaymentOption,
-      true
-    );
-    setIsConfirmingPayment(false);
-
-    if (error || !data) {
-      setVoorwaardenError(
-        error?.message || 'Kon de betaling niet bevestigen. Probeer het opnieuw.'
-      );
-      return;
-    }
-
-    setParticipant(data);
+    // Stuur automatisch door naar de juiste Mollie betaallink (in hetzelfde venster zodat Mollie terugstuurt)
+    const paymentUrl = optie === 'voorschot' ? MOLLIE_VOORSCHOT_URL : MOLLIE_VOLLEDIG_URL;
+    window.location.href = paymentUrl;
   };
 
   const remainingDueDateText = useMemo(() => {
@@ -363,8 +403,21 @@ export default function BevestigReis() {
         <div className="absolute bottom-12 right-[8%] w-56 h-56 bg-mint/40 rounded-full blur-3xl pointer-events-none" />
 
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
+          {/* LAADSCHERM BIJ AUTOMATISCHE BEVESTIGING NA TERUGKEER VAN MOLLIE */}
+          {isAutoConfirming && (
+            <div className="bg-white rounded-3xl p-8 sm:p-12 shadow-soft border-2 border-[#1F4E37]/20 text-center space-y-4 animate-fadeIn">
+              <Loader2 className="w-10 h-10 text-[#1F4E37] animate-spin mx-auto" />
+              <h2 className="text-2xl font-display font-bold text-charcoal">
+                Betaling ontvangen! We maken je bevestiging in orde...
+              </h2>
+              <p className="text-sm sm:text-base text-charcoal/70">
+                Een momentje geduld, jouw deelname wordt automatisch bevestigd.
+              </p>
+            </div>
+          )}
+
           {/* STAP 1: DEELNEMER IDENTIFICEREN */}
-          {!participant && (
+          {!isAutoConfirming && !participant && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border border-charcoal/10 animate-fadeIn">
               <div className="text-center mb-8">
                 <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-mint rounded-full text-xs sm:text-sm font-semibold text-[#1F4E37] mb-4">
@@ -831,7 +884,7 @@ export default function BevestigReis() {
                 )}
               </div>
 
-              {/* STAP 5: TWEE BETAALOPTIES */}
+              {/* STAP 5: TWEE BETAALOPTIES (DIRECT NAAR MOLLIE) */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-soft border border-charcoal/10 space-y-6">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-mint flex items-center justify-center text-[#1F4E37] font-display font-bold text-sm">
@@ -839,36 +892,30 @@ export default function BevestigReis() {
                   </div>
                   <div>
                     <h2 className="text-lg sm:text-xl font-display font-bold text-charcoal">
-                      Stap 2: Kies jouw betaaloptie
+                      Stap 2: Kies jouw bedrag en betaal via Mollie
                     </h2>
                     <p className="text-xs sm:text-sm text-charcoal/65">
-                      Kies of je nu het voorschot (€250) of meteen het volledige bedrag (€450) betaalt.
+                      Klik op jouw gewenste optie om meteen naar de veilige Mollie-betaalpagina te gaan. Na je betaling keer je automatisch terug en wordt je deelname direct bevestigd!
                     </p>
                   </div>
                 </div>
 
+                {returnedWithoutPaymentNotice && (
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      Je bent teruggekeerd naar de bevestigingspagina. Vink hierboven de algemene voorwaarden aan en klik op je betaaloptie om je betaling via Mollie af te ronden.
+                    </span>
+                  </div>
+                )}
+
                 <div className="grid md:grid-cols-2 gap-5">
                   {/* OPTIE 1: VOORSCHOT €250 */}
-                  <div
-                    onClick={() => handleSelectPaymentOption('voorschot')}
-                    className={`rounded-3xl border-2 p-6 flex flex-col justify-between gap-5 cursor-pointer transition-all ${
-                      activePaymentOption === 'voorschot'
-                        ? 'border-purple-accent bg-lavender/45 ring-4 ring-purple-accent/15 shadow-md'
-                        : 'border-purple-accent/25 bg-lavender/20 hover:border-purple-accent'
-                    }`}
-                  >
+                  <div className="rounded-3xl border-2 border-purple-accent/25 bg-lavender/20 p-6 flex flex-col justify-between gap-5 hover:border-purple-accent transition-all">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-accent/15 text-purple-accent text-xs font-bold">
-                          OPTIE 1
-                        </span>
-                        {activePaymentOption === 'voorschot' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-accent text-white text-xs font-bold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Gekozen
-                          </span>
-                        )}
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-accent/15 text-purple-accent text-xs font-bold">
+                        OPTIE 1
+                      </span>
                       <h3 className="text-xl font-display font-bold text-charcoal">
                         Betaal jouw voorschot
                       </h3>
@@ -880,7 +927,7 @@ export default function BevestigReis() {
                       </p>
 
                       {/* Uitklapbaar pijltje met extra informatie */}
-                      <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                      <div className="pt-1">
                         <button
                           type="button"
                           onClick={() => setShowVoorschotInfo((prev) => !prev)}
@@ -904,50 +951,35 @@ export default function BevestigReis() {
 
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSelectPaymentOption('voorschot');
-                      }}
-                      className={`w-full flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl font-display font-bold text-base transition-all ${
-                        activePaymentOption === 'voorschot'
-                          ? 'bg-purple-accent text-white shadow-md'
-                          : 'bg-white text-purple-accent border-2 border-purple-accent/30 hover:bg-purple-accent hover:text-white'
+                      disabled={redirectingOption !== null}
+                      onClick={() => handlePayWithMollie('voorschot')}
+                      className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl font-display font-bold text-base transition-all shadow-md disabled:opacity-60 ${
+                        voorwaardenChecked
+                          ? 'bg-purple-accent hover:bg-purple-accent/90 text-white hover:shadow-lg cursor-pointer'
+                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
                       }`}
                     >
-                      {activePaymentOption === 'voorschot' ? (
+                      {redirectingOption === 'voorschot' ? (
                         <>
-                          <CheckCircle2 className="w-5 h-5" />
-                          Optie 1 gekozen (€250 voorschot)
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          Doorsturen naar Mollie...
                         </>
                       ) : (
                         <>
-                          Kies voorschot (€250)
+                          <CreditCard className="w-5 h-5" />
+                          Betaal voorschot (€250)
+                          <ArrowRight className="w-4 h-4" />
                         </>
                       )}
                     </button>
                   </div>
 
                   {/* OPTIE 2: VOLLEDIG BEDRAG €450 */}
-                  <div
-                    onClick={() => handleSelectPaymentOption('volledig')}
-                    className={`rounded-3xl border-2 p-6 flex flex-col justify-between gap-5 cursor-pointer transition-all ${
-                      activePaymentOption === 'volledig'
-                        ? 'border-[#1F4E37] bg-mint/60 ring-4 ring-[#1F4E37]/15 shadow-md'
-                        : 'border-[#1F4E37]/25 bg-mint/30 hover:border-[#1F4E37]'
-                    }`}
-                  >
+                  <div className="rounded-3xl border-2 border-[#1F4E37]/25 bg-mint/30 p-6 flex flex-col justify-between gap-5 hover:border-[#1F4E37] transition-all">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1F4E37] text-mint text-xs font-bold">
-                          OPTIE 2 • ALLES IN 1 KEER
-                        </span>
-                        {activePaymentOption === 'volledig' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#1F4E37] text-white text-xs font-bold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Gekozen
-                          </span>
-                        )}
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1F4E37] text-mint text-xs font-bold">
+                        OPTIE 2 • ALLES IN 1 KEER
+                      </span>
                       <h3 className="text-xl font-display font-bold text-charcoal">
                         Betaal onmiddellijk het volledige bedrag
                       </h3>
@@ -961,100 +993,30 @@ export default function BevestigReis() {
 
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSelectPaymentOption('volledig');
-                      }}
-                      className={`w-full flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl font-display font-bold text-base transition-all ${
-                        activePaymentOption === 'volledig'
-                          ? 'bg-[#1F4E37] text-white shadow-md'
-                          : 'bg-white text-[#1F4E37] border-2 border-[#1F4E37]/30 hover:bg-[#1F4E37] hover:text-white'
+                      disabled={redirectingOption !== null}
+                      onClick={() => handlePayWithMollie('volledig')}
+                      className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl font-display font-bold text-base transition-all shadow-md disabled:opacity-60 ${
+                        voorwaardenChecked
+                          ? 'bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white hover:shadow-lg cursor-pointer'
+                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
                       }`}
                     >
-                      {activePaymentOption === 'volledig' ? (
+                      {redirectingOption === 'volledig' ? (
                         <>
-                          <CheckCircle2 className="w-5 h-5" />
-                          Optie 2 gekozen (€450 volledig)
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          Doorsturen naar Mollie...
                         </>
                       ) : (
                         <>
-                          Kies volledig bedrag (€450)
+                          <CreditCard className="w-5 h-5" />
+                          Betaal volledig bedrag (€450)
+                          <ArrowRight className="w-4 h-4" />
                         </>
                       )}
                     </button>
                   </div>
                 </div>
               </div>
-
-              {/* BALK ZODRA EEN BETAALOPTIE GEKOZEN IS: MAAK MIJN BETALING IN ORDE + BEVESTIG */}
-              {activePaymentOption && (
-                <div
-                  id="bevestig-betaling-balk"
-                  className="bg-white rounded-3xl p-6 sm:p-8 shadow-soft border-2 border-[#1F4E37] space-y-6 animate-fadeIn"
-                >
-                  {/* 1. Balk met de juiste Mollie-link op basis van de gekozen optie */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#1F4E37]">
-                        Gekozen optie:{' '}
-                        {activePaymentOption === 'voorschot'
-                          ? 'Optie 1 – Voorschot (€250 incl. btw)'
-                          : 'Optie 2 – Volledig bedrag (€450 incl. btw)'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleOpenMollieLink}
-                      className={`w-full flex items-center justify-center gap-3 px-8 py-4 rounded-2xl font-display font-bold text-base sm:text-lg transition-all shadow-lg ${
-                        voorwaardenChecked
-                          ? 'bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white hover:shadow-xl cursor-pointer'
-                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
-                      }`}
-                    >
-                      <CreditCard className="w-5 h-5" />
-                      <span>
-                        Maak mijn betaling in orde (
-                        {activePaymentOption === 'voorschot' ? '€250' : '€450'})
-                      </span>
-                      <ExternalLink className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  {/* 2. Daaronder: Vergeet niet je betaling te bevestigen + 1 enkele bevestigingsknop */}
-                  <div className="pt-5 border-t border-charcoal/10 space-y-4">
-                    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 flex items-center gap-3">
-                      <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
-                      <p className="text-sm sm:text-base font-bold">
-                        Vergeet niet hieronder je betaling te bevestigen na betaling!
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isConfirmingPayment}
-                      onClick={handleCompletePaymentConfirmation}
-                      className={`w-full flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl font-display font-bold text-base sm:text-lg transition-all shadow-md disabled:opacity-50 ${
-                        voorwaardenChecked
-                          ? 'bg-purple-accent hover:bg-purple-accent/90 text-white hover:shadow-lg cursor-pointer'
-                          : 'bg-gray-200 text-charcoal/50 cursor-not-allowed'
-                      }`}
-                    >
-                      {isConfirmingPayment ? (
-                        <>
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                          Betaling bevestigen...
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-5 h-5" />
-                          <span>Ik bevestig mijn betaling</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
