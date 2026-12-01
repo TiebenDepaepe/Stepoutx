@@ -482,15 +482,17 @@ export function calculateDefaultRemainingPaymentDate(expeditieDatum?: string | n
 }
 
 /**
- * Publieke RPC: Zoek geselecteerde deelnemer op basis van voornaam en achternaam.
+ * Publieke RPC: Zoek geselecteerde deelnemer op basis van voornaam, achternaam en e-mailadres.
  */
 export async function lookupDeelnemerBevestiging(
   voornaam: string,
-  achternaam: string
+  achternaam: string,
+  email?: string
 ): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
   const { data, error } = await supabase.rpc('lookup_deelnemer_bevestiging', {
     p_voornaam: voornaam.trim(),
     p_achternaam: achternaam.trim(),
+    ...(email !== undefined ? { p_email: email.trim() } : {}),
   });
 
   if (error) {

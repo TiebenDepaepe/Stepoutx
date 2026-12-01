@@ -120,6 +120,7 @@ export type BetalingStatus =
 
 export interface DeelnemerBevestigingLookup {
   found: boolean;
+  reason?: 'email_mismatch';
   id?: string;
   naam?: string;
   toegewezen_reis?: string;

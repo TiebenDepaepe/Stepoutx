@@ -41,6 +41,7 @@ const PENDING_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 uur
 export interface StoredBevestigingSession {
   voornaam: string;
   achternaam: string;
+  email?: string;
   inschrijvingId: string;
   chosenOption: 'voorschot' | 'volledig';
   pendingPayment: boolean;
@@ -64,9 +65,10 @@ export default function BevestigReis() {
 
   const [voornaam, setVoornaam] = useState('');
   const [achternaam, setAchternaam] = useState('');
+  const [email, setEmail] = useState('');
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [notAssignedMessage, setNotAssignedMessage] = useState(false);
+  const [notAssignedMessage, setNotAssignedMessage] = useState<false | 'not_assigned' | 'email_mismatch'>(false);
 
   const [participant, setParticipant] = useState<DeelnemerBevestigingLookup | null>(null);
 
@@ -145,6 +147,7 @@ export default function BevestigReis() {
 
         setVoornaam(session.voornaam);
         setAchternaam(session.achternaam);
+        if (session.email) setEmail(session.email);
 
         if (isBackForward) {
           // Deelnemer klikte op browser-terugknop: herstel het betaalscherm zonder al als betaald te markeren
@@ -204,9 +207,15 @@ export default function BevestigReis() {
     e.preventDefault();
     const cleanVoornaam = voornaam.trim().replace(/\s+/g, ' ');
     const cleanAchternaam = achternaam.trim().replace(/\s+/g, ' ');
+    const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanVoornaam || !cleanAchternaam) {
-      setLookupError('Vul zowel je voornaam als je achternaam in.');
+    if (!cleanVoornaam || !cleanAchternaam || !cleanEmail) {
+      setLookupError('Vul zowel je voornaam, achternaam als je e-mailadres in.');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setLookupError('Vul een geldig e-mailadres in.');
       return;
     }
 
@@ -222,7 +231,11 @@ export default function BevestigReis() {
     setRedirectingOption(null);
     setReturnedWithoutPaymentNotice(false);
 
-    const { data, error } = await lookupDeelnemerBevestiging(cleanVoornaam, cleanAchternaam);
+    const { data, error } = await lookupDeelnemerBevestiging(
+      cleanVoornaam,
+      cleanAchternaam,
+      cleanEmail
+    );
     setIsLookingUp(false);
 
     if (error) {
@@ -231,7 +244,7 @@ export default function BevestigReis() {
     }
 
     if (!data || !data.found) {
-      setNotAssignedMessage(true);
+      setNotAssignedMessage(data?.reason === 'email_mismatch' ? 'email_mismatch' : 'not_assigned');
       return;
     }
 
@@ -362,6 +375,7 @@ export default function BevestigReis() {
     const session: StoredBevestigingSession = {
       voornaam: voornaam.trim(),
       achternaam: achternaam.trim(),
+      email: email.trim().toLowerCase(),
       inschrijvingId: participant.id,
       chosenOption: optie,
       pendingPayment: true,
@@ -427,7 +441,7 @@ export default function BevestigReis() {
                   Ik bevestig mijn reis
                 </h1>
                 <p className="text-sm sm:text-base text-charcoal/70 max-w-xl mx-auto leading-relaxed">
-                  Vul hieronder je voornaam en achternaam in waarmee je je hebt ingeschreven om je selectie te bekijken en je deelname te bevestigen.
+                  Vul hieronder je voornaam, achternaam en het e-mailadres in waarmee je je hebt ingeschreven om je selectie te bekijken en je deelname te bevestigen.
                 </p>
               </div>
 
@@ -468,6 +482,27 @@ export default function BevestigReis() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-sm font-semibold text-charcoal mb-2">
+                    E-mailadres *
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setLookupError(null);
+                      setNotAssignedMessage(false);
+                    }}
+                    placeholder="bv. laura@voorbeeld.be"
+                    required
+                    className="w-full px-4 py-3.5 bg-gray-50 rounded-2xl border border-charcoal/15 focus:border-purple-accent focus:bg-white focus:ring-2 focus:ring-purple-accent/20 outline-none transition-all text-charcoal"
+                  />
+                  <p className="mt-1.5 text-xs text-charcoal/55">
+                    Gebruik hetzelfde e-mailadres waarmee je je hebt ingeschreven.
+                  </p>
+                </div>
+
                 {lookupError && (
                   <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-start gap-2.5">
                     <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
@@ -480,7 +515,9 @@ export default function BevestigReis() {
                     <div className="flex items-start gap-3">
                       <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                       <p className="text-sm sm:text-base font-medium leading-relaxed">
-                        Je bent momenteel niet ingedeeld in een PlotTwist-expeditie. Denk je dat dit niet klopt? Neem dan contact met ons op.
+                        {notAssignedMessage === 'email_mismatch'
+                          ? 'Dit e-mailadres komt niet overeen met het e-mailadres waarmee je je hebt ingeschreven. Controleer of je het juiste e-mailadres hebt ingevuld of neem contact met ons op.'
+                          : 'Je bent momenteel niet ingedeeld in een PlotTwist-expeditie. Denk je dat dit niet klopt? Neem dan contact met ons op.'}
                       </p>
                     </div>
                     <div className="pl-8 flex flex-wrap items-center gap-3 text-xs sm:text-sm">
