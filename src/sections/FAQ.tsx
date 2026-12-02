@@ -9,6 +9,11 @@ const faqs = [
       'PlotTwist is er voor jongeren van 18 tot 26 jaar die zin hebben in avontuur, nieuwe mensen willen leren kennen en openstaan voor een reis die net iets anders loopt dan een gewone vakantie. Je hoeft niet de meest sociale, sportieve of ervaren reiziger te zijn. Zolang je nieuwsgierig bent, openstaat voor nieuwe ervaringen en durft mee te stappen in het onbekende, pas je bij PlotTwist.',
   },
   {
+    question: 'Wie is de begeleider?',
+    answer:
+      'PlotTwist beschikt over een team van zorgvuldig geselecteerde en opgeleide begeleiders die het concept zelf als deelnemer hebben ervaren. Heb je een PlotTwist expeditie achter de rug en beschik je over de juiste vaardigheden en kwaliteiten? Dan kan ook jij geselecteerd en opgeleid worden om toekomstige expedities te begeleiden.',
+  },
+  {
     question: 'Is het veilig om te liften en bij mensen te overnachten?',
     answer:
       'Veiligheid is onze hoogste prioriteit. We liften altijd in groepen van minimaal twee personen, en onze ervaren begeleiders kennen de routes en procedures. Moest slaapplek niet lukken wordt er gekeken naar het back-up plan.',
