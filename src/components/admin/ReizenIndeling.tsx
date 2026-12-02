@@ -59,6 +59,7 @@ const CHRONOLOGICAL_WEEKS = [
   '28 maart - 2 april',
   '29 maart - 3 april',
   '5 - 10 april',
+  '2 - 7 mei',
   '20 - 25 juni',
   '27 juni - 2 juli',
   '4 - 9 juli',

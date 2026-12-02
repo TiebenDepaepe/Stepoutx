@@ -38,6 +38,7 @@ const rawTripData = [
   { date: '1 - 6 februari', disabled: true, full: true },
   { date: '29 maart - 3 april', disabled: true, full: true },
   { date: '5 - 10 april', disabled: true, full: true },
+  { date: '2 - 7 mei', disabled: false, full: false },
   // Zomer 2027: telkens zondag t/m vrijdag
   { date: '20 - 25 juni', disabled: false, full: false },
   { date: '27 juni - 2 juli', disabled: false, full: false },
@@ -127,6 +128,7 @@ export function useCalendarDates(selectedYear: number = 2027) {
     { month: 1, name: 'Februari', year: selectedYear },
     { month: 2, name: 'Maart', year: selectedYear },
     { month: 3, name: 'April', year: selectedYear },
+    { month: 4, name: 'Mei', year: selectedYear },
     { month: 5, name: 'Juni', year: selectedYear },
     { month: 6, name: 'Juli', year: selectedYear },
     { month: 7, name: 'Augustus', year: selectedYear },
