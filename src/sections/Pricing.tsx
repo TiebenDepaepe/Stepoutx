@@ -82,10 +82,17 @@ const includedBlocks: IncludedBlock[] = [
   },
   {
     icon: Gift,
-    title: "Extra's: PlotTwist shirts + sportrepen",
-    subtitle: 'Een blijvend aandenken en energie voor onderweg.',
+    title: "Extra's: PlotTwist shirts + sportrepen + PlotTwist app",
+    subtitle: 'Een blijvend aandenken, energie voor onderweg en de PlotTwist app.',
     description:
-      'Elke deelnemer krijgt een exclusief PlotTwist T-shirt en sportrepen voor onderweg tijdens de expeditie.',
+      'Elke deelnemer krijgt een exclusief PlotTwist shirt, sportrepen voor onderweg tijdens de expeditie en toegang tot de PlotTwist app. De app geeft je toegang tot alle info en om je reis op een leuke manier vast te leggen.',
+  },
+  {
+    icon: Heart,
+    title: 'Een community die blijft groeien',
+    subtitle: 'Jouw PlotTwist stopt niet na 6 dagen.',
+    description:
+      'Het stopt niet na de reis! Je wordt lid van een community (100+ leden). We organiseren maandelijks reünies waar je vrijblijvend aan kunt deelnemen. Een kans om je reisgenoten terug te zien, maar ook om nieuwe mensen van je community en stad te leren kennen!',
   },
   {
     icon: ClipboardCheck,
@@ -93,13 +100,6 @@ const includedBlocks: IncludedBlock[] = [
     subtitle: 'Achter elke PlotTwist zit veel meer dan je denkt.',
     description:
       'Achter de schermen bereiden we iedere expeditie zorgvuldig voor. We lezen je antwoorden, proberen te begrijpen wie je bent en bekijken bij welke groep je het beste past. Daarnaast werken we voor elke reis een unieke route, activiteiten en verrassingen uit. Alles met een doel: een onvergetelijke week beleven met mensen waarmee het hopelijk ook na de reis blijft klikken.',
-  },
-  {
-    icon: Heart,
-    title: 'Een community die blijft groeien',
-    subtitle: 'Jouw PlotTwist stopt niet na 6 dagen.',
-    description:
-      'Ook na je expeditie ben je welkom in onze PlotTwist-community. We organiseren maandelijks reunies waar je vrijblijvend aan kunt deelnemen. Een leuke kans om je reisgenoten terug te zien, nieuwe mensen te ontmoeten en samen nieuwe herinneringen te maken. (Momenteel telt onze community al meer dan 100 leden!)',
   },
 ];
 
