@@ -1295,7 +1295,7 @@ export default function ContactAndSignup() {
                             )}
 
                             {/* Vaste uitleg over groepsmatch */}
-                            <p className="text-xs sm:text-sm text-charcoal/70 leading-relaxed bg-gray-50 border border-charcoal/10 rounded-2xl p-3.5">
+                            <p className="text-xs sm:text-sm font-bold text-amber-950 leading-relaxed bg-amber-50 border border-amber-300 rounded-2xl p-3.5">
                               De groepsmatch krijgt altijd voorrang op jouw bestemmingsvoorkeur. Wanneer je uitsluitend voor een bestemming kiest, kan dit je kans op selectie verkleinen.
                             </p>
 
