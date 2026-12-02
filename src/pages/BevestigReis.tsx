@@ -45,7 +45,7 @@ import {
 
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
-const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-03T09:00:00+01:00';
+const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-03T21:00:00+01:00';
 const PAYMENT_DEADLINE_ISO = '2026-12-05T20:00:00+01:00';
 const IDENTITY_SESSION_KEY = 'plottwist_bevestiging_identity_v2';
 
