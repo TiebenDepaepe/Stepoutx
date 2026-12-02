@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
@@ -20,35 +19,14 @@ import Newsletter from './sections/Newsletter';
 import AdminLogin from './pages/admin/AdminLogin';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
-// Legal pages
+// Legal & confirmation pages
 import CookiePolicy from './pages/CookiePolicy';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import AlgemeneVoorwaarden from './pages/AlgemeneVoorwaarden';
-import BevestigReis, { BEVESTIGING_STORAGE_KEY, type StoredBevestigingSession } from './pages/BevestigReis';
+import BevestigReis from './pages/BevestigReis';
 
 // Main website component
 function MainWebsite() {
-  const navigate = useNavigate();
-
-  // Als Mollie de bezoeker terugstuurt naar de homepage (/), stuur dan direct door naar /bevestig
-  // zodat hun betaling automatisch wordt bevestigd en "IT'S OFFICIAL! YOU'RE IN!" verschijnt.
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(BEVESTIGING_STORAGE_KEY);
-      if (!raw) return;
-      const session: StoredBevestigingSession = JSON.parse(raw);
-      const isFresh =
-        typeof session.startedAt === 'number' &&
-        Date.now() - session.startedAt < 2 * 60 * 60 * 1000;
-
-      if (session.pendingPayment && isFresh && session.inschrijvingId) {
-        navigate('/bevestig', { replace: true });
-      }
-    } catch {
-      // Ignore corrupt localStorage
-    }
-  }, [navigate]);
-
   return (
     <div className="min-h-screen bg-white">
       <Navbar />

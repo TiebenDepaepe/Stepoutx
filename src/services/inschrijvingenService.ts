@@ -398,11 +398,16 @@ export const BETALING_STATUSSEN: BetalingStatus[] = [
   'Wacht op bevestiging',
   'Bevestigd (nog niet betaald)',
   'Algemene voorwaarden aanvaard',
+  'Betaling in verwerking',
   'Voorschot betaald',
   'Volledig betaald',
+  'Betaling mislukt',
+  'Betaling geannuleerd',
+  'Betaling verlopen',
+  'Terugbetaald',
+  'Gedeeltelijk terugbetaald',
   'Geannuleerd',
   'Betaaltermijn verstreken',
-  'Betaling mislukt',
 ];
 
 export function getBetalingStatusColor(status?: BetalingStatus | string | null): string {
@@ -411,16 +416,22 @@ export function getBetalingStatusColor(status?: BetalingStatus | string | null):
       return 'bg-emerald-100 text-emerald-800 border-emerald-300';
     case 'Voorschot betaald':
       return 'bg-green-100 text-green-800 border-green-300';
+    case 'Betaling in verwerking':
+      return 'bg-sky-100 text-sky-800 border-sky-300';
     case 'Bevestigd (nog niet betaald)':
       return 'bg-purple-100 text-purple-800 border-purple-300';
     case 'Algemene voorwaarden aanvaard':
       return 'bg-sky-100 text-sky-800 border-sky-300';
+    case 'Terugbetaald':
+    case 'Gedeeltelijk terugbetaald':
+      return 'bg-purple-100 text-purple-900 border-purple-300';
     case 'Geannuleerd':
-      return 'bg-red-100 text-red-800 border-red-300';
-    case 'Betaaltermijn verstreken':
-      return 'bg-amber-100 text-amber-900 border-amber-300';
     case 'Betaling mislukt':
       return 'bg-red-100 text-red-800 border-red-300';
+    case 'Betaling geannuleerd':
+    case 'Betaling verlopen':
+    case 'Betaaltermijn verstreken':
+      return 'bg-amber-100 text-amber-900 border-amber-300';
     case 'Wacht op bevestiging':
     default:
       return 'bg-gray-100 text-gray-700 border-gray-200';
@@ -513,7 +524,8 @@ export async function submitReisBeslissing(
   actie: 'bevestig' | 'annuleer',
   prijsAkkoord = false,
   voorwaardenAkkoord = false,
-  versie = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV'
+  versie = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV',
+  email?: string
 ): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
   const { data, error } = await supabase.rpc('submit_reis_beslissing', {
     p_inschrijving_id: inschrijvingId,
@@ -523,6 +535,7 @@ export async function submitReisBeslissing(
     p_prijs_akkoord: prijsAkkoord,
     p_voorwaarden_akkoord: voorwaardenAkkoord,
     p_versie: versie,
+    ...(email ? { p_email: email.trim().toLowerCase() } : {}),
   });
 
   if (error) {
@@ -559,34 +572,6 @@ export async function acceptBevestigingVoorwaarden(
     accepted_at: (data as { accepted_at?: string })?.accepted_at,
     error: null,
   };
-}
-
-/**
- * Publieke RPC: Registreer betaalkeuze ('voorschot' | 'volledig') en/of voltooiing van betaling.
- */
-export async function registerDeelnemerBetaling(
-  inschrijvingId: string,
-  voornaam: string,
-  achternaam: string,
-  optie: 'voorschot' | 'volledig',
-  voltooid = false,
-  transactienummer?: string
-): Promise<{ data: DeelnemerBevestigingLookup | null; error: Error | null }> {
-  const { data, error } = await supabase.rpc('register_deelnemer_betaling', {
-    p_inschrijving_id: inschrijvingId,
-    p_voornaam: voornaam.trim(),
-    p_achternaam: achternaam.trim(),
-    p_optie: optie,
-    p_voltooid: voltooid,
-    p_transactienummer: transactienummer || null,
-  });
-
-  if (error) {
-    console.error('Error in registerDeelnemerBetaling:', error);
-    return { data: null, error: new Error(error.message) };
-  }
-
-  return { data: data as DeelnemerBevestigingLookup, error: null };
 }
 
 /**

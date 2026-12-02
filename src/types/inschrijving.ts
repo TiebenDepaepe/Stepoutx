@@ -1,3 +1,44 @@
+export type MollieMode = 'test' | 'live';
+export type PaymentType = 'voorschot' | 'volledig' | 'restbetaling';
+export type MollieTransactionStatus =
+  | 'open'
+  | 'pending'
+  | 'authorized'
+  | 'paid'
+  | 'canceled'
+  | 'expired'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded';
+
+export interface BetalingTransaction {
+  id: string;
+  reference_token: string;
+  inschrijving_id: string;
+  deelnemer_naam: string;
+  deelnemer_email: string;
+  toegewezen_reis: string;
+  mollie_payment_id: string | null;
+  mollie_mode: MollieMode;
+  payment_type: PaymentType;
+  bedrag: number;
+  valuta: string;
+  status: MollieTransactionStatus;
+  refunded_amount: number;
+  method: string | null;
+  description: string;
+  checkout_url: string | null;
+  paid_at: string | null;
+  failed_at: string | null;
+  canceled_at: string | null;
+  expired_at: string | null;
+  refunded_at: string | null;
+  last_webhook_at: string | null;
+  webhook_event_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Inschrijving {
   id: string;
   created_at: string;
@@ -81,7 +122,7 @@ export interface Inschrijving {
   akkoord_aanvraag?: boolean | null;
   akkoord_prijs?: string | null;
 
-  // Bevestigings- & betalingssysteem
+  // Bevestigings- & betalingssysteem (LIVE)
   betaling_status?: BetalingStatus | null;
   totaal_bedrag?: number | null;
   betaald_bedrag?: number | null;
@@ -99,6 +140,12 @@ export interface Inschrijving {
   prijs_bevestigd?: boolean | null;
   geannuleerd?: boolean | null;
   geannuleerd_datum?: string | null;
+
+  // Gescheiden TEST-betalingsvelden (Mollie testmodus)
+  test_betaling_status?: BetalingStatus | null;
+  test_betaald_bedrag?: number | null;
+  test_betaaldatum?: string | null;
+  test_mollie_transactienummer?: string | null;
   
   // Admin fields (optional - for future use)
   status?: 'nieuw' | 'beoordeeld' | 'goedgekeurd' | 'afgewezen';
@@ -112,11 +159,16 @@ export type BetalingStatus =
   | 'Wacht op bevestiging'
   | 'Bevestigd (nog niet betaald)'
   | 'Algemene voorwaarden aanvaard'
+  | 'Betaling in verwerking'
   | 'Voorschot betaald'
   | 'Volledig betaald'
+  | 'Betaling mislukt'
+  | 'Betaling geannuleerd'
+  | 'Betaling verlopen'
+  | 'Terugbetaald'
+  | 'Gedeeltelijk terugbetaald'
   | 'Geannuleerd'
-  | 'Betaaltermijn verstreken'
-  | 'Betaling mislukt';
+  | 'Betaaltermijn verstreken';
 
 export interface DeelnemerBevestigingLookup {
   found: boolean;
@@ -131,6 +183,11 @@ export interface DeelnemerBevestigingLookup {
   betaling_status?: BetalingStatus;
   betaaldatum?: string | null;
   mollie_transactienummer?: string | null;
+  test_betaald_bedrag?: number;
+  test_openstaand_bedrag?: number;
+  test_betaling_status?: BetalingStatus;
+  test_betaaldatum?: string | null;
+  test_mollie_transactienummer?: string | null;
   uiterste_bevestigingsdatum?: string;
   uiterste_resterende_betaaldatum?: string | null;
   bevestiging_voorwaarden_akkoord?: boolean;
