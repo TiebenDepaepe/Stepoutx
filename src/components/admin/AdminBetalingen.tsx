@@ -54,7 +54,7 @@ interface AdminBetalingenProps {
   onRefresh: () => void;
 }
 
-const DEFAULT_DEADLINE_ISO = '2026-12-02T21:00';
+const DEFAULT_DEADLINE_ISO = '2026-12-03T09:00';
 
 const CHRONOLOGICAL_WEEKS = [
   '31 januari - 5 februari',
@@ -390,7 +390,7 @@ export function AdminBetalingen({
     const tripDeadlineIso =
       reisDeadlines[p.toegewezenReis] ||
       reisDeadlines[getBaseWeek(p.toegewezenReis)] ||
-      '2026-12-02T21:00:00+01:00';
+      '2026-12-03T09:00:00+01:00';
 
     return {
       betaling_status: fields.status,
@@ -816,7 +816,7 @@ export function AdminBetalingen({
               toDatetimeLocalValue(
                 reisDeadlines[group.tripKey] ||
                   reisDeadlines[getBaseWeek(group.tripKey)] ||
-                  '2026-12-02T21:00:00+01:00'
+                  '2026-12-03T09:00:00+01:00'
               );
 
             return (

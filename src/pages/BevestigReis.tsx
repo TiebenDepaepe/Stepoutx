@@ -45,7 +45,8 @@ import {
 
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
-const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-02T21:00:00+01:00';
+const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-03T09:00:00+01:00';
+const PAYMENT_DEADLINE_ISO = '2026-12-05T20:00:00+01:00';
 const IDENTITY_SESSION_KEY = 'plottwist_bevestiging_identity_v2';
 
 function formatEuro(amount: number): string {
@@ -324,6 +325,48 @@ export default function BevestigReis() {
       formattedDeadline,
     };
   }, [participant?.uiterste_bevestigingsdatum, nowMs]);
+
+  // Live aftelklok voor de betaling (tot 5 december 2026 om 20:00)
+  const paymentCountdownInfo = useMemo(() => {
+    const deadlineDate = new Date(PAYMENT_DEADLINE_ISO);
+    const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const rawDiffMs = deadlineDate.getTime() - nowMs;
+    if (rawDiffMs <= 0) {
+      return {
+        expired: true,
+        days: 0,
+        hours: 0,
+        totalHours: 0,
+        minutes: 0,
+        seconds: 0,
+        formattedDeadline,
+      };
+    }
+
+    const totalSeconds = Math.floor(rawDiffMs / 1000);
+    const days = Math.floor(totalSeconds / (60 * 60 * 24));
+    const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / 3600);
+    const totalHours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    return {
+      expired: false,
+      days,
+      hours,
+      totalHours,
+      minutes,
+      seconds,
+      formattedDeadline,
+    };
+  }, [nowMs]);
 
   const isFullyPaid =
     effectivePaymentSummary.openstaand <= 0.005 && effectivePaymentSummary.betaald > 0;
@@ -1306,7 +1349,7 @@ export default function BevestigReis() {
 
                         {showPrijsInfo && (
                           <div className="mt-3 ml-8 p-3 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/85 font-medium animate-fadeIn">
-                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen (uiterlijk voor 5 december) en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
+                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen (uiterlijk voor 5 december om 20:00) en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
                           </div>
                         )}
                       </div>
@@ -1501,12 +1544,76 @@ export default function BevestigReis() {
                   <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
                     <p className="text-xs uppercase tracking-wider text-amber-900/75 font-semibold flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5" />
-                      Voorschot betalen voor
+                      Betalen uiterlijk voor
                     </p>
                     <p className="text-base sm:text-lg font-display font-bold text-amber-950 mt-1">
-                      5 december 2026
+                      5 december 2026 om 20:00
                     </p>
                   </div>
+                </div>
+
+                {/* Live aftelklok voor de betaling (tot 5 december 2026 om 20:00) */}
+                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
+                        {paymentCountdownInfo.expired
+                          ? '(De betaaldeadline van 5 december 20:00 is verstreken.)'
+                          : paymentCountdownInfo.days > 0
+                            ? `(Je hebt nog ${paymentCountdownInfo.days} ${paymentCountdownInfo.days === 1 ? 'dag' : 'dagen'}, ${paymentCountdownInfo.hours} uur en ${paymentCountdownInfo.minutes} min om jouw betaling af te ronden.)`
+                            : `(Je hebt nog ${paymentCountdownInfo.totalHours} uur en ${paymentCountdownInfo.minutes} minuten om jouw betaling af te ronden.)`}
+                      </p>
+                      <p className="text-xs text-amber-900/75 mt-0.5">
+                        Deadline betaling: {paymentCountdownInfo.formattedDeadline}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!paymentCountdownInfo.expired && (
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                      {paymentCountdownInfo.days > 0 && (
+                        <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
+                          <span className="block text-base font-display font-bold text-charcoal leading-none">
+                            {String(paymentCountdownInfo.days).padStart(2, '0')}
+                          </span>
+                          <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                            {paymentCountdownInfo.days === 1 ? 'dag' : 'dgn'}
+                          </span>
+                        </div>
+                      )}
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(
+                            paymentCountdownInfo.days > 0
+                              ? paymentCountdownInfo.hours
+                              : paymentCountdownInfo.totalHours
+                          ).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          uur
+                        </span>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(paymentCountdownInfo.minutes).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          min
+                        </span>
+                      </div>
+                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
+                        <span className="block text-base font-display font-bold text-charcoal leading-none">
+                          {String(paymentCountdownInfo.seconds).padStart(2, '0')}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
+                          sec
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
