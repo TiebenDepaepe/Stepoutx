@@ -340,19 +340,21 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Zorg dat gekozen_betaaloptie en uiterste_resterende_betaaldatum netjes ingevuld staan op inschrijvingen
-    const remainingDeadline =
-      inschrijving.uiterste_resterende_betaaldatum ||
-      calculateRemainingPaymentDeadline(toegewezenReis);
+    // Werk gekozen_betaaloptie enkel bij in LIVE-modus zodat testbetalingen nooit echte inschrijvingsvelden wijzigen
+    if (mode === 'live') {
+      const remainingDeadline =
+        inschrijving.uiterste_resterende_betaaldatum ||
+        calculateRemainingPaymentDeadline(toegewezenReis);
 
-    await supabase
-      .from('inschrijvingen')
-      .update({
-        gekozen_betaaloptie: paymentType === 'voorschot' ? 'voorschot' : 'volledig',
-        uiterste_resterende_betaaldatum: remainingDeadline,
-        totaal_bedrag: totalPrice,
-      })
-      .eq('id', inschrijving.id);
+      await supabase
+        .from('inschrijvingen')
+        .update({
+          gekozen_betaaloptie: paymentType === 'voorschot' ? 'voorschot' : 'volledig',
+          uiterste_resterende_betaaldatum: remainingDeadline,
+          totaal_bedrag: totalPrice,
+        })
+        .eq('id', inschrijving.id);
+    }
 
     return jsonResponse(req, {
       checkoutUrl,
