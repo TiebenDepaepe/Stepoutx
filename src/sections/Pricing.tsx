@@ -283,7 +283,7 @@ export default function Pricing() {
               <div className="flex items-center justify-between gap-4 pb-3.5 sm:pb-4">
                 <div>
                   <span className="text-sm sm:text-base md:text-lg font-display font-bold text-charcoal block">
-                    PlotTwist-expeditie (6 dagen)
+                    PlotTwist expeditie (6 dagen)
                   </span>
                   <span className="text-xs text-charcoal/50">
                     <span className="line-through">Early bird: €450</span>{' '}
@@ -298,7 +298,7 @@ export default function Pricing() {
               <div className="flex items-center justify-between gap-4 pt-3.5 sm:pt-4">
                 <div>
                   <span className="text-sm sm:text-base md:text-lg font-display font-bold text-charcoal block">
-                    Italie + busvervoer (7 dagen)
+                    Italië + busvervoer (7 dagen)
                   </span>
                   <span className="text-xs text-charcoal/50">
                     <span className="line-through">Early bird: €595</span>{' '}
@@ -306,14 +306,14 @@ export default function Pricing() {
                   </span>
                 </div>
                 <span className="text-xl sm:text-2xl font-display font-bold text-[#1F4E37] shrink-0">
-                  €620
+                  €649
                 </span>
               </div>
             </div>
 
             {/* Korte toelichting */}
             <p className="text-sm sm:text-base text-charcoal/85 font-medium leading-relaxed mb-2">
-              Voor Italie komt er €145 bij voor het georganiseerde busvervoer heen en terug.
+              Voor Italië bedraagt de totaalprijs €649, inclusief €174 voor het georganiseerde busvervoer heen en terug.
             </p>
 
             {/* Kleinere tekst daaronder */}

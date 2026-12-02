@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { classifyExpeditieVoorkeur } from '@/lib/expeditieVoorkeur';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Calendar,
@@ -424,15 +425,14 @@ export function ReizenIndeling({
     return Array.from(map.values());
   }, [scopedInschrijvingen, nameToEmailKey, fullProfileByName]);
 
-  // 3. Filter op bestemming & zoekterm
+  // 3. Filter op bestemming & zoekterm (respecteert uitsluitende bestemmingskeuze altijd strikt)
   const matchesFilter = (person: DeduplicatedPerson): boolean => {
     const item = person.primary;
-    const prefLower = (item.expeditie_voorkeur || '').toLowerCase();
-    const isGeenVoorkeur = !prefLower || prefLower.includes('geen voorkeur') || prefLower.includes('aan jou');
+    const classified = classifyExpeditieVoorkeur(item.expeditie_voorkeur);
     if (destinationFilter === 'nl_de') {
-      if (!prefLower.includes('nederland') && !isGeenVoorkeur) return false;
+      if (!classified.allowsNlDe) return false;
     } else if (destinationFilter === 'it') {
-      if (!prefLower.includes('itali') && !isGeenVoorkeur) return false;
+      if (!classified.allowsItalie) return false;
     }
 
     if (searchQuery.trim()) {
@@ -803,42 +803,36 @@ export function ReizenIndeling({
   };
 
   const renderDestinationBadge = (voorkeur?: string | null, small = false) => {
-    const lower = (voorkeur || '').toLowerCase();
     const sizeClass = small ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]';
-    if (lower.includes('itali')) {
+    if (!voorkeur || !voorkeur.trim()) {
       return (
-        <span className={`${sizeClass} rounded-full font-semibold shrink-0 bg-amber-100 text-amber-900`}>
-          🇮🇹 Italië
+        <span className={`${sizeClass} rounded-full font-semibold shrink-0 bg-gray-100 text-gray-700`}>
+          🔄 Al ingeschreven
         </span>
       );
     }
-    if (lower.includes('nederland')) {
-      return (
-        <span className={`${sizeClass} rounded-full font-semibold shrink-0 bg-sky-100 text-sky-900`}>
-          🇳🇱🇩🇪 NL / DE
-        </span>
-      );
-    }
-    if (lower.includes('geen voorkeur') || lower.includes('aan jou')) {
-      return (
-        <span className={`${sizeClass} rounded-full font-semibold shrink-0 bg-purple-100 text-purple-900`}>
-          🌍 Geen voorkeur
-        </span>
-      );
-    }
+    const classified = classifyExpeditieVoorkeur(voorkeur);
     return (
-      <span className={`${sizeClass} rounded-full font-semibold shrink-0 bg-gray-100 text-gray-700`}>
-        🔄 Al ingeschreven
+      <span
+        title={voorkeur}
+        className={`${sizeClass} rounded-full font-semibold shrink-0 ${classified.badgeClassName}`}
+      >
+        {classified.badgeLabel}
       </span>
     );
   };
 
   const renderVoorwaardenBadge = (item: Inschrijving) => {
     const isAkkoord = item.akkoord_voorwaarden !== false;
+    const isAfterItalyPriceUpdate = new Date(item.created_at) >= new Date('2026-12-02T17:45:00Z');
     const isAfterPriceUpdate = new Date(item.created_at) >= new Date('2026-11-25T14:02:05Z');
     const prijsLabel =
       item.akkoord_prijs ||
-      (isAfterPriceUpdate ? '€475 (Italië: €620)' : '€450 Early Bird (Italië: €595)');
+      (isAfterItalyPriceUpdate
+        ? '€475 (Italië: €649)'
+        : isAfterPriceUpdate
+          ? '€475 (Italië: €620)'
+          : '€450 Early Bird (Italië: €595)');
     if (!isAkkoord) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200 text-[11px] font-semibold">
@@ -1105,7 +1099,7 @@ export function ReizenIndeling({
                       : 'text-gray-soft hover:text-charcoal'
                   }`}
                 >
-                  🇮🇹 Italië (+€145)
+                  🇮🇹 Italië (€649)
                 </button>
               </div>
             </div>

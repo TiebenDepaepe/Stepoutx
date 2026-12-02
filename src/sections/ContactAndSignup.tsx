@@ -3,6 +3,7 @@ import { CheckCircle, Clock, XCircle, Sparkles, Send, Upload, Check, User, Users
 import { useFormSubmit } from '@/hooks/useFormSubmit';
 import { validateForm, validateFile } from '@/lib/validation';
 import { CalendarDatePicker } from '@/components/calendar-date-picker';
+import { EXPEDITIE_VOORKEUR_OPTIONS, classifyExpeditieVoorkeur } from '@/lib/expeditieVoorkeur';
 
 /** Bestandsgrootte tonen, zodat "te groot" niet als een raadsel aanvoelt. */
 const formatFileSize = (bytes: number): string =>
@@ -16,11 +17,6 @@ const huidigeBezigheidOptions = [
   'Ik werk',
   'Ik studeer en werk',
   'Iets anders',
-];
-
-const expeditieOptions = [
-  'Nederland / Duitsland',
-  'Italie (+€145)',
 ];
 
 const returningExpeditieOptions = [
@@ -250,7 +246,8 @@ export default function ContactAndSignup() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [registrationMode, setRegistrationMode] = useState<'choice' | 'new' | 'returning'>('choice');
   const [currentStep, setCurrentStep] = useState(1);
-  const [showTripGuide, setShowTripGuide] = useState(false);
+  const [showNlDeInfo, setShowNlDeInfo] = useState(false);
+  const [showItalieInfo, setShowItalieInfo] = useState(false);
   const [openReturningMoreInfo, setOpenReturningMoreInfo] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [submitted, setSubmitted] = useState(false);
@@ -546,7 +543,9 @@ export default function ContactAndSignup() {
     }
   };
 
-  const isItalie = formData.expeditieVoorkeur.includes('Italie');
+  const classifiedExpeditie = classifyExpeditieVoorkeur(formData.expeditieVoorkeur);
+  const isItalie = classifiedExpeditie.prefersItalie;
+  const showsOpenForBothNotice = classifiedExpeditie.isPreferenceOpenForBoth;
 
   if (submitted) {
     return (
@@ -983,7 +982,7 @@ export default function ContactAndSignup() {
                       <div className="p-3.5 rounded-2xl bg-mint/45 border border-[#1F4E37]/15 text-xs sm:text-sm text-charcoal/85 flex items-center justify-between gap-3">
                         <div>
                           <span className="font-semibold text-[#1F4E37]">Deelnameprijs: €475</span>{' '}
-                          <span className="text-charcoal/60">(incl. btw • bij Italië +€145 busvervoer)</span>
+                          <span className="text-charcoal/60">(incl. btw • Italië €649 inclusief busvervoer)</span>
                         </div>
                         <span className="text-[11px] text-charcoal/50 shrink-0">
                           <span className="line-through">Early bird €450</span>{' '}
@@ -1032,7 +1031,7 @@ export default function ContactAndSignup() {
                           >
                             privacybeleid
                           </a>{' '}
-                          en de deelnameprijs van <strong>€475</strong> (of +€145 busvervoer bij Italië; bevestiging na selectie met €250 voorschot). *
+                          en de deelnameprijs van <strong>€475</strong> (Italië <strong>€649</strong> inclusief busvervoer; bevestiging na selectie met €250 voorschot). *
                         </span>
                       </label>
                       {getFieldError('voorwaardenAgreement') && (
@@ -1135,90 +1134,181 @@ export default function ContactAndSignup() {
                           <h4 className="text-lg font-display font-bold text-charcoal">Deel 1: Jouw expeditie</h4>
                         </div>
 
-                        {/* 1. Welke expeditie heeft jouw voorkeur? */}
-                        <div className="mb-8">
-                          <label className="block text-base font-semibold text-charcoal mb-1">
-                            1. Welke expeditie heeft jouw voorkeur? *
-                          </label>
-                          <p className="text-xs text-charcoal/60 mb-3">
-                            We houden zoveel mogelijk rekening met je voorkeur, maar kunnen niet garanderen dat je op deze bestemming terechtkomt.
-                          </p>
-
-                          <div data-field="expeditieVoorkeur" className={`grid sm:grid-cols-2 gap-3 p-1 rounded-xl ${getFieldError('expeditieVoorkeur') ? 'ring-2 ring-red-300 bg-red-50/30' : ''}`}>
-                            {expeditieOptions.map((option) => (
-                              <label
-                                key={option}
-                                className={`flex items-center gap-3 p-4 bg-gray-50 rounded-xl cursor-pointer transition-all border ${formData.expeditieVoorkeur === option
-                                    ? 'ring-2 ring-purple-accent border-purple-accent bg-purple-accent/5 font-semibold text-purple-accent'
-                                    : 'border-charcoal/10 hover:bg-purple-accent/5 text-charcoal'
-                                  }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name="expeditieVoorkeur"
-                                  value={option}
-                                  checked={formData.expeditieVoorkeur === option}
-                                  onChange={(e) => handleRadioChange('expeditieVoorkeur', e.target.value)}
-                                  required
-                                  className="w-5 h-5 text-purple-accent"
-                                />
-                                <span>{option}</span>
-                              </label>
-                            ))}
-                          </div>
-                          {getFieldError('expeditieVoorkeur') && (
-                            <p className="mt-2 text-xs text-red-500 flex items-center gap-1">
-                              <AlertCircle className="w-3 h-3" />
-                              {getFieldError('expeditieVoorkeur')}
+                        {/* 1. Voorkeur expeditie */}
+                        <div className="mb-8 space-y-6">
+                          <div>
+                            <h5 className="text-base sm:text-lg font-display font-bold text-charcoal mb-1">
+                              1. Voorkeur expeditie *
+                            </h5>
+                            <p className="text-xs sm:text-sm text-charcoal/65">
+                              Bekijk eerst onze twee expedities en duid daarna jouw voorkeur aan.
                             </p>
-                          )}
+                          </div>
 
-                          {/* Automatische informatie bij keuze voor Italie */}
-                          {isItalie && (
-                            <div className="mt-4 p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-sm text-charcoal/80 space-y-2 animate-fadeIn">
-                              <div className="flex items-center gap-2 font-bold text-amber-900">
-                                <Info className="w-4 h-4 text-amber-700 shrink-0" />
-                                <span>Extra vervoerskost: €145</span>
+                          {/* Twee expedities onder elkaar met uitklapbaar pijltje */}
+                          <div className="space-y-4">
+                            {/* Expeditie 1: Nederland / Duitsland */}
+                            <div className="rounded-2xl border-2 border-[#1F4E37]/25 bg-mint/30 p-5 sm:p-6 space-y-3.5 transition-all">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h6 className="text-base sm:text-lg font-display font-bold text-charcoal">
+                                      Nederland / Duitsland
+                                    </h6>
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#1F4E37] text-white text-[11px] font-bold tracking-wide">
+                                      Onze aanrader
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center px-3 py-1 rounded-xl bg-white border border-[#1F4E37]/20 text-sm sm:text-base font-display font-bold text-[#1F4E37] shrink-0">
+                                  €475
+                                </span>
                               </div>
-                              <p className="leading-relaxed text-amber-900/90 text-xs sm:text-sm">
-                                Voor Italië voorzien we nachtelijk busvervoer. Het is ongeveer 18 uur rijden met de bus en je vertrekt 1 dag vroeger dan bij de andere expedities. Meer praktische informatie ontvang je later.
+
+                              <p className="text-xs sm:text-sm text-charcoal/85 leading-relaxed">
+                                De ultieme PlotTwist ervaring waarin onverwachte ontmoetingen, lokale avonturen, originele challenges en plezier met je groep centraal staan.
                               </p>
+
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowNlDeInfo((prev) => !prev)}
+                                  aria-expanded={showNlDeInfo}
+                                  className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-white/85 hover:bg-white border border-[#1F4E37]/15 text-left transition-all cursor-pointer"
+                                >
+                                  <span className="text-xs sm:text-sm font-semibold text-[#1F4E37]">
+                                    Waarom raden we deze expeditie aan?
+                                  </span>
+                                  <ChevronDown
+                                    className={`w-4 h-4 text-[#1F4E37] shrink-0 transition-transform duration-300 ${
+                                      showNlDeInfo ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+
+                                {showNlDeInfo && (
+                                  <div className="mt-2.5 p-4 rounded-xl bg-white border border-[#1F4E37]/15 text-xs sm:text-sm text-charcoal/80 leading-relaxed animate-fadeIn">
+                                    Ook voor ervaren avonturiers is dit een compleet andere ervaring. Het avontuur zit niet in het bereiken van een bergtop, maar in de onverwachte situaties, bijzondere ontmoetingen met locals en alles wat je samen met zeven onbekenden beleeft. Wat je precies te wachten staat, verklappen we natuurlijk nog niet!
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          )}
 
-                          {/* Collapsible gids: Welke reis past het best bij jou? */}
-                          <div className="mt-4">
-                            <button
-                              type="button"
-                              onClick={() => setShowTripGuide(!showTripGuide)}
-                              className="w-full flex items-center justify-between p-3.5 bg-lavender/40 hover:bg-lavender/60 border border-purple-accent/20 rounded-xl text-left transition-all"
+                            {/* Expeditie 2: Italië */}
+                            <div className="rounded-2xl border border-purple-accent/25 bg-lavender/25 p-5 sm:p-6 space-y-3.5 transition-all">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <h6 className="text-base sm:text-lg font-display font-bold text-charcoal">
+                                  Italië
+                                </h6>
+                                <span className="inline-flex items-center px-3 py-1 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm font-display font-bold text-purple-accent shrink-0">
+                                  €649 inclusief busvervoer
+                                </span>
+                              </div>
+
+                              <p className="text-xs sm:text-sm text-charcoal/85 leading-relaxed">
+                                Een variant van PlotTwist waarbij we het sociale avontuur combineren met bergachtige natuur, langere wandelafstanden en meer fysieke uitdaging.
+                              </p>
+
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowItalieInfo((prev) => !prev)}
+                                  aria-expanded={showItalieInfo}
+                                  className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-white/85 hover:bg-white border border-purple-accent/20 text-left transition-all cursor-pointer"
+                                >
+                                  <span className="text-xs sm:text-sm font-semibold text-purple-accent">
+                                    Meer informatie
+                                  </span>
+                                  <ChevronDown
+                                    className={`w-4 h-4 text-purple-accent shrink-0 transition-transform duration-300 ${
+                                      showItalieInfo ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+
+                                {showItalieInfo && (
+                                  <div className="mt-2.5 p-4 rounded-xl bg-white border border-purple-accent/15 text-xs sm:text-sm text-charcoal/80 leading-relaxed animate-fadeIn">
+                                    Bij deze expedities ligt de focus iets meer op wandelen en natuur. Oud deelnemers van onze Nederland/Duitsland expedities krijgen voorrang bij de selectie.
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Vraag + 5 antwoordmogelijkheden */}
+                          <div className="pt-2 space-y-3">
+                            <label className="block text-base font-display font-bold text-charcoal">
+                              Welke expeditie heeft jouw voorkeur? *
+                            </label>
+
+                            <div
+                              data-field="expeditieVoorkeur"
+                              className={`space-y-2.5 p-1 rounded-2xl ${
+                                getFieldError('expeditieVoorkeur')
+                                  ? 'ring-2 ring-red-300 bg-red-50/30'
+                                  : ''
+                              }`}
                             >
-                              <span className="text-sm font-semibold text-charcoal flex items-center gap-2">
-                                <Compass className="w-4 h-4 text-purple-accent" />
-                                Welke reis past het best bij jou?
-                              </span>
-                              <ChevronDown className={`w-4 h-4 text-purple-accent transition-transform duration-300 ${showTripGuide ? 'rotate-180' : ''}`} />
-                            </button>
+                              {EXPEDITIE_VOORKEUR_OPTIONS.map((option) => {
+                                const isSelected = formData.expeditieVoorkeur === option.value;
+                                return (
+                                  <label
+                                    key={option.value}
+                                    className={`flex items-start gap-3 p-4 rounded-xl cursor-pointer transition-all border ${
+                                      isSelected
+                                        ? 'ring-2 ring-purple-accent border-purple-accent bg-purple-accent/5 font-semibold text-charcoal'
+                                        : 'bg-gray-50 border-charcoal/10 hover:bg-purple-accent/5 text-charcoal'
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="expeditieVoorkeur"
+                                      value={option.value}
+                                      checked={isSelected}
+                                      onChange={(e) =>
+                                        handleRadioChange('expeditieVoorkeur', e.target.value)
+                                      }
+                                      required
+                                      className="w-5 h-5 mt-0.5 text-purple-accent shrink-0"
+                                    />
+                                    <span className="text-sm leading-relaxed">{option.label}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
 
-                            {showTripGuide && (
-                              <div className="mt-3 p-4 md:p-5 bg-lavender/20 border border-purple-accent/15 rounded-2xl space-y-4 text-xs sm:text-sm text-charcoal/80">
-                                <div>
-                                  <p className="font-bold text-purple-accent text-sm mb-1">Nederland / Duitsland – Aanrader!</p>
-                                  <p className="leading-relaxed">
-                                    De ideale eerste PlotTwist! De focus ligt hier nog meer op elkaar leren kennen en de connectie met de locals, dankzij de vertrouwde taal en omgeving. Wij raden deze reis sterk aan!
-                                  </p>
+                            {getFieldError('expeditieVoorkeur') && (
+                              <p className="text-xs text-red-500 flex items-center gap-1">
+                                <AlertCircle className="w-3 h-3" />
+                                {getFieldError('expeditieVoorkeur')}
+                              </p>
+                            )}
+
+                            {/* Melding bij voorkeur met openheid voor beide expedities */}
+                            {showsOpenForBothNotice && (
+                              <div className="p-3.5 rounded-2xl bg-lavender/45 border border-purple-accent/25 text-xs sm:text-sm font-medium text-charcoal flex items-start gap-2.5 animate-fadeIn">
+                                <Info className="w-4 h-4 text-purple-accent shrink-0 mt-0.5" />
+                                <span>
+                                  Je kan geselecteerd worden voor beide expedities, ongeacht jouw voorkeur.
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Vaste uitleg over groepsmatch */}
+                            <p className="text-xs sm:text-sm text-charcoal/70 leading-relaxed bg-gray-50 border border-charcoal/10 rounded-2xl p-3.5">
+                              De groepsmatch krijgt altijd voorrang op jouw bestemmingsvoorkeur. Wanneer je uitsluitend voor een bestemming kiest, kan dit je kans op selectie verkleinen.
+                            </p>
+
+                            {/* Praktische businfo wanneer Italië in beeld is */}
+                            {isItalie && (
+                              <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-sm text-charcoal/80 space-y-1.5 animate-fadeIn">
+                                <div className="flex items-center gap-2 font-bold text-amber-900">
+                                  <Info className="w-4 h-4 text-amber-700 shrink-0" />
+                                  <span>Italië: €649 inclusief busvervoer</span>
                                 </div>
-                                <div className="pt-3 border-t border-purple-accent/10">
-                                  <p className="font-bold text-purple-accent text-sm mb-1">Italie (+€145) – Voor de echte avonturiers!</p>
-                                  <p className="leading-relaxed">
-                                    Een avontuurlijke reis door prachtige berglandschappen! Deze expeditie is fysiek uitdagender en ideaal voor wie graag een stapje verder gaat.
-                                  </p>
-                                </div>
-                                <div className="pt-3 border-t border-purple-accent/10">
-                                  <p className="text-xs text-charcoal/70 leading-relaxed">
-                                    <span className="font-bold text-charcoal">Let op:</span> We houden zoveel mogelijk rekening met je reisvoorkeur, maar kunnen niet garanderen dat je ook op deze bestemming terechtkomt.
-                                  </p>
-                                </div>
+                                <p className="leading-relaxed text-amber-900/90 text-xs sm:text-sm">
+                                  Voor Italië voorzien we nachtelijk busvervoer. Het is ongeveer 18 uur rijden met de bus en je vertrekt 1 dag vroeger dan bij de andere expedities. Meer praktische informatie ontvang je later.
+                                </p>
                               </div>
                             )}
                           </div>
@@ -2298,7 +2388,7 @@ export default function ContactAndSignup() {
                           <div className="p-3.5 rounded-2xl bg-mint/45 border border-[#1F4E37]/15 text-xs sm:text-sm text-charcoal/85 flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <span className="font-semibold text-[#1F4E37]">Deelnameprijs: €475</span>{' '}
-                              <span className="text-charcoal/60">(incl. btw • bij Italië +€145 busvervoer)</span>
+                              <span className="text-charcoal/60">(incl. btw • Italië €649 inclusief busvervoer)</span>
                             </div>
                             <span className="text-[11px] text-charcoal/50">
                               <span className="line-through">Early bird €450</span>{' '}
@@ -2335,7 +2425,7 @@ export default function ContactAndSignup() {
                               className="w-5 h-5 flex-shrink-0 mt-0.5 text-purple-accent rounded border-charcoal/30 focus:ring-purple-accent/20"
                             />
                             <span className="text-sm text-charcoal/80 leading-relaxed">
-                              Ik begrijp dat dit een aanvraag is voor de PlotTwist-expeditie aan <strong>€475</strong> (of +€145 busvervoer bij Italië) en nog geen definitieve boeking. Pas na selectie en betaling van het voorschot (€250) is mijn plek bevestigd. *
+                              Ik begrijp dat dit een aanvraag is voor de PlotTwist expeditie aan <strong>€475</strong> (Italië <strong>€649</strong> inclusief busvervoer) en nog geen definitieve boeking. Pas na selectie en betaling van het voorschot (€250) is mijn plek bevestigd. *
                             </span>
                           </label>
                           {getFieldError('agreement') && (

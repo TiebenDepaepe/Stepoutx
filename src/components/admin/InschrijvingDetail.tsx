@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { Inschrijving } from '@/types/inschrijving';
 import { MediaViewer } from './MediaViewer';
+import { classifyExpeditieVoorkeur } from '@/lib/expeditieVoorkeur';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -111,10 +112,15 @@ export function InschrijvingDetail({
   const isAkkoordVoorwaarden = inschrijving.akkoord_voorwaarden !== false;
   const isAkkoordPrivacy = inschrijving.akkoord_privacy !== false;
   const isAkkoordAanvraag = inschrijving.akkoord_aanvraag !== false;
+  const isAfterItalyPriceUpdate = new Date(inschrijving.created_at) >= new Date('2026-12-02T17:45:00Z');
   const isAfterPriceUpdate = new Date(inschrijving.created_at) >= new Date('2026-11-25T14:02:05Z');
   const akkoordPrijsLabel =
     inschrijving.akkoord_prijs ||
-    (isAfterPriceUpdate ? '€475 (Italië: €620)' : '€450 Early Bird (Italië: €595)');
+    (isAfterItalyPriceUpdate
+      ? '€475 (Italië: €649)'
+      : isAfterPriceUpdate
+        ? '€475 (Italië: €620)'
+        : '€450 Early Bird (Italië: €595)');
   const akkoordDatumTijd = format(new Date(inschrijving.created_at), "d MMMM yyyy 'om' HH:mm", { locale: nl });
 
   const InfoRow = ({ 
@@ -376,12 +382,26 @@ export function InschrijvingDetail({
                 fullWidth
               />
             )}
-            <InfoRow 
-              icon={Compass} 
-              label="Voorkeur Expeditie" 
-              value={inschrijving.expeditie_voorkeur || 'Geen voorkeur opgegeven'} 
-              fullWidth 
-            />
+            <InfoRow
+              icon={Compass}
+              label="Voorkeur Expeditie"
+              fullWidth
+            >
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="text-sm text-charcoal font-medium">
+                  {inschrijving.expeditie_voorkeur || 'Geen voorkeur opgegeven'}
+                </span>
+                {inschrijving.expeditie_voorkeur && (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      classifyExpeditieVoorkeur(inschrijving.expeditie_voorkeur).badgeClassName
+                    }`}
+                  >
+                    {classifyExpeditieVoorkeur(inschrijving.expeditie_voorkeur).badgeLabel}
+                  </span>
+                )}
+              </div>
+            </InfoRow>
             <InfoRow icon={Calendar} label="Beschikbare data" fullWidth>
               <TagList items={inschrijving.beschikbaarheid} color="blue" />
             </InfoRow>

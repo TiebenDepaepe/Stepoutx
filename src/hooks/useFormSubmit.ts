@@ -417,7 +417,7 @@ export function useFormSubmit() {
         akkoord_voorwaarden: data.voorwaardenAgreement,
         akkoord_privacy: data.privacyAgreement,
         akkoord_aanvraag: data.agreement,
-        akkoord_prijs: '€475 (Italië: €620)',
+        akkoord_prijs: '€475 (Italië: €649)',
         ...(notities ? { notities } : {}),
       };
 
@@ -511,7 +511,7 @@ export function useFormSubmit() {
         akkoord_voorwaarden: data.voorwaardenAgreement ?? true,
         akkoord_privacy: true,
         akkoord_aanvraag: true,
-        akkoord_prijs: '€475 (Italië: €620)',
+        akkoord_prijs: '€475 (Italië: €649)',
       };
 
       const { error: insertError } = await supabase.from('inschrijvingen').insert(payload);
