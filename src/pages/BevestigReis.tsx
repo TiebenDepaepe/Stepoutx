@@ -166,10 +166,10 @@ export default function BevestigReis() {
     verifyPaymentRef(paymentRefFromUrl, false);
   }, [paymentRefFromUrl, verifyPaymentRef]);
 
-  // Automatisch kort hercontroleren zolang Mollie nog 'open' of 'pending' meldt (max 8x om de 4s)
+  // Automatisch kort hercontroleren enkel wanneer Mollie 'pending' of 'authorized' meldt (max 8x om de 4s)
   useEffect(() => {
     if (!paymentRefFromUrl || !returnTx) return;
-    const isInProgress = ['open', 'pending', 'authorized'].includes(returnTx.status);
+    const isInProgress = ['pending', 'authorized'].includes(returnTx.status);
     if (!isInProgress || pollCount >= 8) return;
 
     const timer = setTimeout(async () => {
@@ -476,14 +476,53 @@ export default function BevestigReis() {
       );
     }
 
-    if (['open', 'pending', 'authorized'].includes(status)) {
+    if (status === 'open') {
+      return (
+        <div className="p-5 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-950 space-y-3">
+          <div className="flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-display font-bold text-sm sm:text-base">
+                Je betaling bij Mollie is nog niet afgerond
+              </p>
+              <p className="text-xs sm:text-sm text-amber-900/85 mt-1 leading-relaxed">
+                De transactie ({returnTx?.mollie_payment_id}) staat bij Mollie nog open en er is nog niets afgeschreven. Rond je betaling af op de Mollie-betaalpagina of kies hieronder opnieuw een betaaloptie.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {returnTx?.checkout_url && (
+              <a
+                href={returnTx.checkout_url}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1F4E37] hover:bg-[#183d2b] text-white text-xs font-semibold transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Ga verder met betalen bij Mollie
+              </a>
+            )}
+            {paymentRefFromUrl && (
+              <button
+                type="button"
+                onClick={() => verifyPaymentRef(paymentRefFromUrl, false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700/15 hover:bg-amber-700/25 text-amber-950 text-xs font-semibold transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Status opnieuw controleren
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (['pending', 'authorized'].includes(status)) {
       return (
         <div className="p-5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-950 space-y-3">
           <div className="flex items-start gap-3">
             <Loader2 className="w-5 h-5 text-sky-700 animate-spin shrink-0 mt-0.5" />
             <div>
               <p className="font-display font-bold text-sm sm:text-base">
-                Je betaling wordt momenteel gecontroleerd bij Mollie...
+                Je betaling wordt momenteel verwerkt bij Mollie...
               </p>
               <p className="text-xs sm:text-sm text-sky-900/80 mt-1 leading-relaxed">
                 We markeren je betaling pas als betaald zodra Mollie de transactie definitief heeft bevestigd. Sommige betaalmethodes duren enkele seconden tot minuten.

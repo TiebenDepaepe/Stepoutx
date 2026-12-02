@@ -38,6 +38,7 @@ export interface MolliePaymentStatusResult {
     status: MollieTransactionStatus;
     method: string | null;
     paid_at: string | null;
+    checkout_url?: string | null;
   };
   participant: DeelnemerBevestigingLookup;
 }

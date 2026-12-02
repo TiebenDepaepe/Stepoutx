@@ -130,6 +130,7 @@ async function handlePaymentRefLookup(
       status: typedBetaling.status,
       method: typedBetaling.method,
       paid_at: typedBetaling.paid_at,
+      checkout_url: typedBetaling.status === 'open' ? typedBetaling.checkout_url : null,
     },
     participant: {
       found: true,
