@@ -75,16 +75,18 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { error: 'Naam komt niet overeen met de inschrijving.' }, 403);
     }
 
-    // Controleer e-mailadres tegen alle inschrijvingsrijen van deze persoon
-    const { data: samePersonRows } = await supabase
-      .from('inschrijvingen')
-      .select('id, naam, email, toegewezen_reis');
+    // Controleer e-mailadres eerst direct op deze rij (snelst), met fallback op andere inschrijvingen van dezelfde persoon
+    let emailMatches = String(inschrijving.email || '').trim().toLowerCase() === email;
+    if (!emailMatches) {
+      const { data: sameEmailRows } = await supabase
+        .from('inschrijvingen')
+        .select('naam, email')
+        .ilike('email', email);
 
-    const emailMatches = (samePersonRows || []).some(
-      (row) =>
-        normalizeName(row.naam) === dbName &&
-        String(row.email || '').trim().toLowerCase() === email
-    );
+      emailMatches = (sameEmailRows || []).some(
+        (row) => normalizeName(row.naam) === dbName
+      );
+    }
 
     if (!emailMatches) {
       return jsonResponse(
@@ -122,15 +124,26 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 2. Haal de officiële reisprijs automatisch uit de database (NOOIT vanuit de frontend)
+    // 2. Haal reisprijs (indien nodig) en bestaande betalingen parallel op voor snellere doorsturing naar Mollie
     const baseWeek = getBaseExpeditionDate(toegewezenReis);
-    const { data: tripRows } = await supabase
-      .from('reis_begeleiders')
-      .select('week, reis_prijs')
-      .in('week', [toegewezenReis, baseWeek]);
+    const [tripRowsRes, existingPaymentsRes] = await Promise.all([
+      inschrijving.totaal_bedrag != null
+        ? Promise.resolve({ data: null })
+        : supabase
+            .from('reis_begeleiders')
+            .select('week, reis_prijs')
+            .in('week', [toegewezenReis, baseWeek]),
+      supabase
+        .from('betalingen')
+        .select('*')
+        .eq('mollie_mode', mode)
+        .eq('toegewezen_reis', toegewezenReis)
+        .order('created_at', { ascending: false }),
+    ]);
 
-    const exactTrip = (tripRows || []).find((r) => r.week === toegewezenReis);
-    const baseTrip = (tripRows || []).find((r) => r.week === baseWeek);
+    const tripRows = tripRowsRes.data || [];
+    const exactTrip = tripRows.find((r) => r.week === toegewezenReis);
+    const baseTrip = tripRows.find((r) => r.week === baseWeek);
     const tripPriceFromTable = exactTrip?.reis_prijs ?? baseTrip?.reis_prijs ?? null;
 
     const totalPrice = Number(
@@ -141,33 +154,25 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { error: 'Ongeldige reisprijs in de database.' }, 500);
     }
 
-    // 3. Controleer bestaande betalingen voor deze deelnemer + reis + actieve modus
-    //    Synchroniseer eerst open/pending betalingen met Mollie om dubbele betalingen uit te sluiten!
-    const { data: existingPayments } = await supabase
-      .from('betalingen')
-      .select('*')
-      .eq('mollie_mode', mode)
-      .eq('toegewezen_reis', toegewezenReis)
-      .order('created_at', { ascending: false });
-
-    const personPayments = ((existingPayments || []) as BetalingRow[]).filter(
+    // 3. Synchroniseer eventuele open/pending betalingen parallel met Mollie om dubbele betalingen uit te sluiten
+    const personPayments = ((existingPaymentsRes.data || []) as BetalingRow[]).filter(
       (b) => b.inschrijving_id === inschrijving.id || normalizeName(b.deelnemer_naam) === dbName
     );
 
-    const syncedPayments: BetalingRow[] = [];
-    for (const tx of personPayments) {
-      if (tx.mollie_payment_id && ['open', 'pending', 'authorized'].includes(tx.status)) {
-        try {
-          const result = await syncBetalingWithMollie(supabase, apiKey, tx, 'return_check');
-          syncedPayments.push(result.payment);
-        } catch (syncErr) {
-          console.warn('Kon open betaling niet synchroniseren:', syncErr);
-          syncedPayments.push(tx);
+    const syncedPayments: BetalingRow[] = await Promise.all(
+      personPayments.map(async (tx) => {
+        if (tx.mollie_payment_id && ['open', 'pending', 'authorized'].includes(tx.status)) {
+          try {
+            const result = await syncBetalingWithMollie(supabase, apiKey, tx, 'return_check');
+            return result.payment;
+          } catch (syncErr) {
+            console.warn('Kon open betaling niet synchroniseren:', syncErr);
+            return tx;
+          }
         }
-      } else {
-        syncedPayments.push(tx);
-      }
-    }
+        return tx;
+      })
+    );
 
     // Bereken het exacte reeds betaalde bedrag (netto na eventuele terugbetalingen)
     const netPaid = Number(
@@ -282,7 +287,8 @@ Deno.serve(async (req: Request) => {
     // 6. Maak eerst een unieke betaling-rij met reference_token aan (zodat redirectUrl & metadata exact kloppen)
     const referenceToken = crypto.randomUUID();
     const redirectBaseUrl = getSafeRedirectBaseUrl(req, requestedOrigin);
-    const redirectUrl = `${redirectBaseUrl}/#/bevestig?payment_ref=${referenceToken}`;
+    // Gebruik een schone URL zonder '#' zodat Mollie en mobiele bankapps (Bancontact/iDEAL) altijd betrouwbaar terugsturen
+    const redirectUrl = `${redirectBaseUrl}/?payment_ref=${referenceToken}`;
     const webhookUrl = `${supabaseUrl}/functions/v1/mollie-webhook`;
     const description = `PlotTwist ${baseWeek} - ${paymentLabel} - ${String(inschrijving.naam).trim()}`;
 

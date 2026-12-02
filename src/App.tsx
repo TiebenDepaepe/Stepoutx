@@ -1,4 +1,5 @@
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
@@ -46,10 +47,30 @@ function MainWebsite() {
   );
 }
 
+// Vangt terugkeer van Mollie (/?payment_ref=...) direct op en stuurt door naar /#/bevestig?payment_ref=...
+// (Markeert NOOIT iets als betaald — BevestigReis verifieert de echte status server-side via Mollie API.)
+function MollieReturnBridge() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const rootParams = new URLSearchParams(window.location.search);
+    const paymentRef = rootParams.get('payment_ref');
+    if (paymentRef) {
+      const targetPath = `/bevestig?payment_ref=${encodeURIComponent(paymentRef)}`;
+      const cleanUrl = `${window.location.origin}${window.location.pathname}#${targetPath}`;
+      window.history.replaceState(null, '', cleanUrl);
+      navigate(targetPath, { replace: true });
+    }
+  }, [navigate]);
+
+  return null;
+}
+
 function App() {
   return (
     <AuthProvider>
       <HashRouter>
+        <MollieReturnBridge />
         <Routes>
           {/* Main website routes */}
           <Route path="/" element={<MainWebsite />} />
