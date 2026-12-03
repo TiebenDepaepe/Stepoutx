@@ -326,9 +326,10 @@ export default function BevestigReis() {
     };
   }, [participant?.uiterste_bevestigingsdatum, nowMs]);
 
-  // Live aftelklok voor de betaling (tot 5 december 2026 om 20:00)
+  // Live aftelklok voor de betaling (per deelnemer of expeditie ingesteld in de database)
   const paymentCountdownInfo = useMemo(() => {
-    const deadlineDate = new Date(PAYMENT_DEADLINE_ISO);
+    const deadlineIso = participant?.uiterste_betaaldatum || PAYMENT_DEADLINE_ISO;
+    const deadlineDate = new Date(deadlineIso);
     const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
       day: 'numeric',
       month: 'long',
@@ -366,7 +367,7 @@ export default function BevestigReis() {
       seconds,
       formattedDeadline,
     };
-  }, [nowMs]);
+  }, [participant?.uiterste_betaaldatum, nowMs]);
 
   const isFullyPaid =
     effectivePaymentSummary.openstaand <= 0.005 && effectivePaymentSummary.betaald > 0;
@@ -1349,7 +1350,7 @@ export default function BevestigReis() {
 
                         {showPrijsInfo && (
                           <div className="mt-3 ml-8 p-3 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/85 font-medium animate-fadeIn">
-                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen (uiterlijk voor 5 december om 20:00) en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
+                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen (uiterlijk voor {paymentCountdownInfo.formattedDeadline}) en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
                           </div>
                         )}
                       </div>
@@ -1547,12 +1548,12 @@ export default function BevestigReis() {
                       Betalen uiterlijk voor
                     </p>
                     <p className="text-base sm:text-lg font-display font-bold text-amber-950 mt-1">
-                      5 december 2026 om 20:00
+                      {paymentCountdownInfo.formattedDeadline}
                     </p>
                   </div>
                 </div>
 
-                {/* Live aftelklok voor de betaling (tot 5 december 2026 om 20:00) */}
+                {/* Live aftelklok voor de betaling (opgehaald uit de database per deelnemer/expeditie) */}
                 <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start sm:items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
@@ -1561,7 +1562,7 @@ export default function BevestigReis() {
                     <div>
                       <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
                         {paymentCountdownInfo.expired
-                          ? '(De betaaldeadline van 5 december 20:00 is verstreken.)'
+                          ? `(De betaaldeadline van ${paymentCountdownInfo.formattedDeadline} is verstreken.)`
                           : paymentCountdownInfo.days > 0
                             ? `(Je hebt nog ${paymentCountdownInfo.days} ${paymentCountdownInfo.days === 1 ? 'dag' : 'dagen'}, ${paymentCountdownInfo.hours} uur en ${paymentCountdownInfo.minutes} min om jouw betaling af te ronden.)`
                             : `(Je hebt nog ${paymentCountdownInfo.totalHours} uur en ${paymentCountdownInfo.minutes} minuten om jouw betaling af te ronden.)`}

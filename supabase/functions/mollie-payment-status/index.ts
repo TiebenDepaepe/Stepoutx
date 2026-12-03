@@ -96,7 +96,7 @@ async function handlePaymentRefLookup(
   const { data: inschrijving } = await supabase
     .from('inschrijvingen')
     .select(
-      'id, naam, toegewezen_reis, totaal_bedrag, betaald_bedrag, betaling_status, betaaldatum, mollie_transactienummer, test_betaald_bedrag, test_betaling_status, test_betaaldatum, test_mollie_transactienummer, uiterste_bevestigingsdatum, uiterste_resterende_betaaldatum, bevestiging_voorwaarden_akkoord, bevestiging_voorwaarden_datum, bevestiging_voorwaarden_versie, gekozen_betaaloptie, reis_bevestigd, reis_bevestigd_datum, prijs_bevestigd, geannuleerd, geannuleerd_datum'
+      'id, naam, toegewezen_reis, totaal_bedrag, betaald_bedrag, betaling_status, betaaldatum, mollie_transactienummer, test_betaald_bedrag, test_betaling_status, test_betaaldatum, test_mollie_transactienummer, uiterste_bevestigingsdatum, uiterste_betaaldatum, uiterste_resterende_betaaldatum, bevestiging_voorwaarden_akkoord, bevestiging_voorwaarden_datum, bevestiging_voorwaarden_versie, gekozen_betaaloptie, reis_bevestigd, reis_bevestigd_datum, prijs_bevestigd, geannuleerd, geannuleerd_datum'
     )
     .eq('id', typedBetaling.inschrijving_id)
     .single();
@@ -117,6 +117,25 @@ async function handlePaymentRefLookup(
   const effectiveMollieId = isTestTx
     ? inschrijving.test_mollie_transactienummer
     : inschrijving.mollie_transactienummer;
+
+  const baseWeek = getBaseExpeditionDate(String(inschrijving.toegewezen_reis || ''));
+  const { data: tripDeadlineRows } = await supabase
+    .from('reis_begeleiders')
+    .select('week, uiterste_bevestigingsdatum, uiterste_betaaldatum')
+    .in('week', [String(inschrijving.toegewezen_reis || ''), baseWeek]);
+
+  const exactTrip = (tripDeadlineRows || []).find((r) => r.week === inschrijving.toegewezen_reis);
+  const baseTrip = (tripDeadlineRows || []).find((r) => r.week === baseWeek);
+  const effectiveConfirmDeadline =
+    inschrijving.uiterste_bevestigingsdatum ||
+    exactTrip?.uiterste_bevestigingsdatum ||
+    baseTrip?.uiterste_bevestigingsdatum ||
+    '2026-12-03T21:00:00+01:00';
+  const effectivePaymentDeadline =
+    inschrijving.uiterste_betaaldatum ||
+    exactTrip?.uiterste_betaaldatum ||
+    baseTrip?.uiterste_betaaldatum ||
+    '2026-12-05T20:00:00+01:00';
 
   return jsonResponse(req, {
     activeMode,
@@ -154,7 +173,8 @@ async function handlePaymentRefLookup(
       active_betaling_status: effectiveStatus,
       active_betaaldatum: effectivePaidDate,
       active_mollie_transactienummer: effectiveMollieId,
-      uiterste_bevestigingsdatum: inschrijving.uiterste_bevestigingsdatum,
+      uiterste_bevestigingsdatum: effectiveConfirmDeadline,
+      uiterste_betaaldatum: effectivePaymentDeadline,
       uiterste_resterende_betaaldatum:
         inschrijving.uiterste_resterende_betaaldatum ||
         calculateRemainingPaymentDeadline(inschrijving.toegewezen_reis),

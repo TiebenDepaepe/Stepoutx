@@ -129,6 +129,7 @@ export interface Inschrijving {
   betaaldatum?: string | null;
   mollie_transactienummer?: string | null;
   uiterste_bevestigingsdatum?: string | null;
+  uiterste_betaaldatum?: string | null;
   uiterste_resterende_betaaldatum?: string | null;
   bevestiging_voorwaarden_akkoord?: boolean | null;
   bevestiging_voorwaarden_datum?: string | null;
@@ -189,6 +190,7 @@ export interface DeelnemerBevestigingLookup {
   test_betaaldatum?: string | null;
   test_mollie_transactienummer?: string | null;
   uiterste_bevestigingsdatum?: string;
+  uiterste_betaaldatum?: string | null;
   uiterste_resterende_betaaldatum?: string | null;
   bevestiging_voorwaarden_akkoord?: boolean;
   bevestiging_voorwaarden_datum?: string | null;

@@ -597,6 +597,28 @@ export async function getAllReisDeadlines(): Promise<Record<string, string>> {
 }
 
 /**
+ * Admin: Haal betaaldeadlines (klokje 2) per expeditie op uit reis_begeleiders.
+ */
+export async function getAllReisPaymentDeadlines(): Promise<Record<string, string>> {
+  const { data, error } = await supabase
+    .from('reis_begeleiders')
+    .select('week, uiterste_betaaldatum');
+
+  if (error || !data) {
+    console.warn('Error fetching reis payment deadlines:', error);
+    return {};
+  }
+
+  const map: Record<string, string> = {};
+  for (const row of data as Array<{ week: string; uiterste_betaaldatum?: string | null }>) {
+    if (row.uiterste_betaaldatum) {
+      map[row.week] = row.uiterste_betaaldatum;
+    }
+  }
+  return map;
+}
+
+/**
  * Admin: Sla de uiterste bevestigingsdatum op voor een volledige expeditie.
  */
 export async function saveReisDeadline(
@@ -623,6 +645,32 @@ export async function saveReisDeadline(
 }
 
 /**
+ * Admin: Sla de uiterste betaaldatum (klokje 2) op voor een volledige expeditie.
+ */
+export async function saveReisPaymentDeadline(
+  week: string,
+  uiterste_betaaldatum: string
+): Promise<{ success: boolean; error: Error | null }> {
+  const { error } = await supabase
+    .from('reis_begeleiders')
+    .upsert(
+      {
+        week,
+        uiterste_betaaldatum,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'week' }
+    );
+
+  if (error) {
+    console.error('Error saving reis payment deadline:', error);
+    return { success: false, error: new Error(error.message) };
+  }
+
+  return { success: true, error: null };
+}
+
+/**
  * Admin: Werk betalings- en bevestigingsvelden bij voor een deelnemer (alle rijen van die persoon).
  */
 export async function updateDeelnemerBetalingAdmin(
@@ -634,6 +682,7 @@ export async function updateDeelnemerBetalingAdmin(
     betaaldatum: string | null;
     mollie_transactienummer: string | null;
     uiterste_bevestigingsdatum: string | null;
+    uiterste_betaaldatum: string | null;
     uiterste_resterende_betaaldatum: string | null;
     bevestiging_voorwaarden_akkoord: boolean;
     bevestiging_voorwaarden_datum: string | null;

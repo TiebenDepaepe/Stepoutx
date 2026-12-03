@@ -9,7 +9,9 @@ import {
   BETALING_STATUSSEN,
   getBetalingStatusColor,
   getAllReisDeadlines,
+  getAllReisPaymentDeadlines,
   saveReisDeadline,
+  saveReisPaymentDeadline,
   updateDeelnemerBetalingAdmin,
   calculateDefaultRemainingPaymentDate,
   isFebruariExpeditie,
@@ -55,6 +57,7 @@ interface AdminBetalingenProps {
 }
 
 const DEFAULT_DEADLINE_ISO = '2026-12-03T21:00';
+const DEFAULT_PAYMENT_DEADLINE_ISO = '2026-12-05T20:00';
 
 const CHRONOLOGICAL_WEEKS = [
   '31 januari - 5 februari',
@@ -97,12 +100,34 @@ function normalizePersonName(naam?: string | null): string {
     .replace(/\s+/g, ' ');
 }
 
-function toDatetimeLocalValue(isoString?: string | null): string {
-  if (!isoString) return DEFAULT_DEADLINE_ISO;
+function toDatetimeLocalValue(
+  isoString?: string | null,
+  fallback = DEFAULT_DEADLINE_ISO
+): string {
+  if (!isoString) return fallback;
   const d = new Date(isoString);
-  if (isNaN(d.getTime())) return DEFAULT_DEADLINE_ISO;
+  if (isNaN(d.getTime())) return fallback;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function addHoursFromNowLocal(hours: number): string {
+  const target = new Date(Date.now() + hours * 60 * 60 * 1000);
+  target.setSeconds(0, 0);
+  return toDatetimeLocalValue(target.toISOString());
+}
+
+function formatRemainingBadge(localDatetime: string): { text: string; expired: boolean } {
+  const target = new Date(localDatetime);
+  if (isNaN(target.getTime())) return { text: 'Niet ingesteld', expired: false };
+  const diffMs = target.getTime() - Date.now();
+  if (diffMs <= 0) return { text: 'Verstreken', expired: true };
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const mins = totalMinutes % 60;
+  if (days > 0) return { text: `Nog ${days}d ${hours}u`, expired: false };
+  return { text: `Nog ${hours}u ${mins}m`, expired: false };
 }
 
 function formatEuro(amount: number): string {
@@ -140,11 +165,16 @@ export function AdminBetalingen({
   const [savingDeadlineTrip, setSavingDeadlineTrip] = useState<string | null>(null);
   const [savedDeadlineTrip, setSavedDeadlineTrip] = useState<string | null>(null);
 
+  const [reisPaymentDeadlines, setReisPaymentDeadlines] = useState<Record<string, string>>({});
+  const [paymentDeadlineDrafts, setPaymentDeadlineDrafts] = useState<Record<string, string>>({});
+  const [savingPaymentDeadlineTrip, setSavingPaymentDeadlineTrip] = useState<string | null>(null);
+  const [savedPaymentDeadlineTrip, setSavedPaymentDeadlineTrip] = useState<string | null>(null);
+
   const [savingPersonId, setSavingPersonId] = useState<string | null>(null);
   const [savedPersonId, setSavedPersonId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Bewerkbare velden per deelnemer (enkel in live-weergave voor prijs/deadline/noodcorrectie)
+  // Bewerkbare velden per deelnemer (inclusief individuele bevestigings- en betaalklokjes)
   const [personDrafts, setPersonDrafts] = useState<
     Record<
       string,
@@ -155,6 +185,7 @@ export function AdminBetalingen({
         betaaldatum: string;
         mollie_transactienummer: string;
         uiterste_bevestigingsdatum: string;
+        uiterste_betaaldatum: string;
         uiterste_resterende_betaaldatum: string;
       }
     >
@@ -183,9 +214,17 @@ export function AdminBetalingen({
       setReisDeadlines(data);
       const localMap: Record<string, string> = {};
       for (const [k, v] of Object.entries(data)) {
-        localMap[k] = toDatetimeLocalValue(v);
+        localMap[k] = toDatetimeLocalValue(v, DEFAULT_DEADLINE_ISO);
       }
       setDeadlineDrafts(localMap);
+    });
+    getAllReisPaymentDeadlines().then((data) => {
+      setReisPaymentDeadlines(data);
+      const localMap: Record<string, string> = {};
+      for (const [k, v] of Object.entries(data)) {
+        localMap[k] = toDatetimeLocalValue(v, DEFAULT_PAYMENT_DEADLINE_ISO);
+      }
+      setPaymentDeadlineDrafts(localMap);
     });
   }, [loadTransactionsAndMode]);
 
@@ -392,6 +431,10 @@ export function AdminBetalingen({
       reisDeadlines[p.toegewezenReis] ||
       reisDeadlines[getBaseWeek(p.toegewezenReis)] ||
       '2026-12-03T21:00:00+01:00';
+    const tripPaymentDeadlineIso =
+      reisPaymentDeadlines[p.toegewezenReis] ||
+      reisPaymentDeadlines[getBaseWeek(p.toegewezenReis)] ||
+      '2026-12-05T20:00:00+01:00';
 
     return {
       betaling_status: fields.status,
@@ -400,7 +443,12 @@ export function AdminBetalingen({
       betaaldatum: fields.betaaldatum ? toDatetimeLocalValue(fields.betaaldatum) : '',
       mollie_transactienummer: fields.mollieId || '',
       uiterste_bevestigingsdatum: toDatetimeLocalValue(
-        p.primary.uiterste_bevestigingsdatum || tripDeadlineIso
+        p.primary.uiterste_bevestigingsdatum || tripDeadlineIso,
+        DEFAULT_DEADLINE_ISO
+      ),
+      uiterste_betaaldatum: toDatetimeLocalValue(
+        p.primary.uiterste_betaaldatum || tripPaymentDeadlineIso,
+        DEFAULT_PAYMENT_DEADLINE_ISO
       ),
       uiterste_resterende_betaaldatum:
         p.primary.uiterste_resterende_betaaldatum ||
@@ -477,6 +525,27 @@ export function AdminBetalingen({
     }, 2000);
   };
 
+  const handleSaveTripPaymentDeadline = async (tripKey: string) => {
+    const localVal = paymentDeadlineDrafts[tripKey] || DEFAULT_PAYMENT_DEADLINE_ISO;
+    const isoVal = new Date(localVal).toISOString();
+
+    setSavingPaymentDeadlineTrip(tripKey);
+    setErrorMsg(null);
+    const { success, error } = await saveReisPaymentDeadline(tripKey, isoVal);
+    setSavingPaymentDeadlineTrip(null);
+
+    if (!success) {
+      setErrorMsg(error?.message || 'Kon betaaldeadline voor expeditie niet opslaan.');
+      return;
+    }
+
+    setReisPaymentDeadlines((prev) => ({ ...prev, [tripKey]: isoVal }));
+    setSavedPaymentDeadlineTrip(tripKey);
+    setTimeout(() => {
+      setSavedPaymentDeadlineTrip((prev) => (prev === tripKey ? null : prev));
+    }, 2000);
+  };
+
   const handleSavePersonPayment = async (p: SelectedPersonGroup) => {
     const draft = getDraftForPerson(p);
     const totaal = parseFloat(draft.totaal_bedrag) || 450;
@@ -485,6 +554,17 @@ export function AdminBetalingen({
     const uitersteBevestiging = draft.uiterste_bevestigingsdatum
       ? new Date(draft.uiterste_bevestigingsdatum).toISOString()
       : null;
+    const uitersteBetaling = draft.uiterste_betaaldatum
+      ? new Date(draft.uiterste_betaaldatum).toISOString()
+      : null;
+
+    // Als de bevestigingsdeadline in de toekomst wordt gezet voor iemand met 'Betaaltermijn verstreken', ontgrendel dan direct
+    const effectiveStatus: BetalingStatus =
+      draft.betaling_status === 'Betaaltermijn verstreken' &&
+      uitersteBevestiging &&
+      new Date(uitersteBevestiging).getTime() > Date.now()
+        ? 'Wacht op bevestiging'
+        : draft.betaling_status;
 
     setSavingPersonId(p.primary.id);
     setErrorMsg(null);
@@ -494,15 +574,17 @@ export function AdminBetalingen({
         ? {
             totaal_bedrag: totaal,
             uiterste_bevestigingsdatum: uitersteBevestiging,
+            uiterste_betaaldatum: uitersteBetaling,
             uiterste_resterende_betaaldatum: draft.uiterste_resterende_betaaldatum.trim() || null,
           }
         : {
-            betaling_status: draft.betaling_status,
+            betaling_status: effectiveStatus,
             totaal_bedrag: totaal,
             betaald_bedrag: betaald,
             betaaldatum,
             mollie_transactienummer: draft.mollie_transactienummer.trim() || null,
             uiterste_bevestigingsdatum: uitersteBevestiging,
+            uiterste_betaaldatum: uitersteBetaling,
             uiterste_resterende_betaaldatum: draft.uiterste_resterende_betaaldatum.trim() || null,
           };
 
@@ -817,7 +899,16 @@ export function AdminBetalingen({
               toDatetimeLocalValue(
                 reisDeadlines[group.tripKey] ||
                   reisDeadlines[getBaseWeek(group.tripKey)] ||
-                  '2026-12-03T21:00:00+01:00'
+                  '2026-12-03T21:00:00+01:00',
+                DEFAULT_DEADLINE_ISO
+              );
+            const tripPaymentDeadlineValue =
+              paymentDeadlineDrafts[group.tripKey] ||
+              toDatetimeLocalValue(
+                reisPaymentDeadlines[group.tripKey] ||
+                  reisPaymentDeadlines[getBaseWeek(group.tripKey)] ||
+                  '2026-12-05T20:00:00+01:00',
+                DEFAULT_PAYMENT_DEADLINE_ISO
               );
 
             return (
@@ -873,7 +964,7 @@ export function AdminBetalingen({
 
                     <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-2xs">
                       <span className="text-xs font-semibold text-charcoal whitespace-nowrap">
-                        Bevestigingsdeadline:
+                        Standaard bevestigen:
                       </span>
                       <input
                         type="datetime-local"
@@ -896,6 +987,41 @@ export function AdminBetalingen({
                         {savingDeadlineTrip === group.tripKey ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : savedDeadlineTrip === group.tripKey ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 mr-1" />
+                            Opgeslagen
+                          </>
+                        ) : (
+                          'Opslaan'
+                        )}
+                      </Button>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-2xs">
+                      <span className="text-xs font-semibold text-charcoal whitespace-nowrap">
+                        Standaard betalen:
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={tripPaymentDeadlineValue}
+                        onChange={(e) =>
+                          setPaymentDeadlineDrafts((prev) => ({
+                            ...prev,
+                            [group.tripKey]: e.target.value,
+                          }))
+                        }
+                        className="text-xs text-charcoal font-medium bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 outline-none focus:border-[#1F4E37]"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingPaymentDeadlineTrip === group.tripKey}
+                        onClick={() => handleSaveTripPaymentDeadline(group.tripKey)}
+                        className="h-7 px-2.5 bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white text-xs rounded-lg"
+                      >
+                        {savingPaymentDeadlineTrip === group.tripKey ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : savedPaymentDeadlineTrip === group.tripKey ? (
                           <>
                             <Check className="w-3.5 h-3.5 mr-1" />
                             Opgeslagen
@@ -1164,6 +1290,159 @@ export function AdminBetalingen({
                                   <Check className="w-3.5 h-3.5" />
                                 ) : (
                                   <Save className="w-3.5 h-3.5" />
+                                )}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Individuele aftelklokjes per deelnemer (deelname bevestigen + betalen) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-gray-200/70">
+                          {/* Klokje 1: Deelname bevestigen */}
+                          <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="text-[11px] font-bold text-amber-950 flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-amber-700" />
+                                Klokje 1: Deelname bevestigen vóór
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {item.uiterste_bevestigingsdatum && (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-amber-200/70 text-amber-950 text-[10px] font-semibold">
+                                    Individueel
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                                    formatRemainingBadge(draft.uiterste_bevestigingsdatum).expired
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-white text-amber-900 border border-amber-200'
+                                  }`}
+                                >
+                                  {formatRemainingBadge(draft.uiterste_bevestigingsdatum).text}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                type="datetime-local"
+                                value={draft.uiterste_bevestigingsdatum}
+                                onChange={(e) =>
+                                  updatePersonDraft(p, {
+                                    uiterste_bevestigingsdatum: e.target.value,
+                                  })
+                                }
+                                className="flex-1 min-w-[165px] px-2.5 py-1.5 rounded-lg bg-white border border-amber-300/80 text-xs font-medium text-charcoal outline-none focus:border-[#1F4E37]"
+                              />
+                              {[12, 24, 48].map((hrs) => (
+                                <button
+                                  key={hrs}
+                                  type="button"
+                                  onClick={() =>
+                                    updatePersonDraft(p, {
+                                      uiterste_bevestigingsdatum: addHoursFromNowLocal(hrs),
+                                    })
+                                  }
+                                  title={`Zet op ${hrs} uur vanaf nu`}
+                                  className="px-2 py-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300/80 text-[11px] font-semibold text-amber-950 transition-colors"
+                                >
+                                  +{hrs}u
+                                </button>
+                              ))}
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={isSavingThis}
+                                onClick={() => handleSavePersonPayment(p)}
+                                className="h-7 px-3 bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-semibold rounded-lg shrink-0"
+                              >
+                                {isSavingThis ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : isSavedThis ? (
+                                  <>
+                                    <Check className="w-3 h-3 mr-1" />
+                                    Opgeslagen
+                                  </>
+                                ) : (
+                                  <>
+                                    <Save className="w-3 h-3 mr-1" />
+                                    Opslaan
+                                  </>
+                                )}
+                              </Button>
+                            </div>
+                          </div>
+
+                          {/* Klokje 2: Betaling afronden (voorschot / volledig) */}
+                          <div className="p-3 rounded-xl bg-mint/35 border border-[#1F4E37]/20 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="text-[11px] font-bold text-[#1F4E37] flex items-center gap-1.5">
+                                <CreditCard className="w-3.5 h-3.5 text-[#1F4E37]" />
+                                Klokje 2: Betalen vóór (voorschot/volledig)
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {item.uiterste_betaaldatum && (
+                                  <span className="px-1.5 py-0.5 rounded-md bg-[#1F4E37]/15 text-[#1F4E37] text-[10px] font-semibold">
+                                    Individueel
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                                    formatRemainingBadge(draft.uiterste_betaaldatum).expired
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-white text-[#1F4E37] border border-[#1F4E37]/20'
+                                  }`}
+                                >
+                                  {formatRemainingBadge(draft.uiterste_betaaldatum).text}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                type="datetime-local"
+                                value={draft.uiterste_betaaldatum}
+                                onChange={(e) =>
+                                  updatePersonDraft(p, {
+                                    uiterste_betaaldatum: e.target.value,
+                                  })
+                                }
+                                className="flex-1 min-w-[165px] px-2.5 py-1.5 rounded-lg bg-white border border-[#1F4E37]/25 text-xs font-medium text-charcoal outline-none focus:border-[#1F4E37]"
+                              />
+                              {[24, 48, 72].map((hrs) => (
+                                <button
+                                  key={hrs}
+                                  type="button"
+                                  onClick={() =>
+                                    updatePersonDraft(p, {
+                                      uiterste_betaaldatum: addHoursFromNowLocal(hrs),
+                                    })
+                                  }
+                                  title={`Zet op ${hrs} uur vanaf nu`}
+                                  className="px-2 py-1.5 rounded-lg bg-white hover:bg-mint/60 border border-[#1F4E37]/25 text-[11px] font-semibold text-[#1F4E37] transition-colors"
+                                >
+                                  +{hrs}u
+                                </button>
+                              ))}
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={isSavingThis}
+                                onClick={() => handleSavePersonPayment(p)}
+                                className="h-7 px-3 bg-[#1F4E37] hover:bg-[#1F4E37]/90 text-white text-[11px] font-semibold rounded-lg shrink-0"
+                              >
+                                {isSavingThis ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : isSavedThis ? (
+                                  <>
+                                    <Check className="w-3 h-3 mr-1" />
+                                    Opgeslagen
+                                  </>
+                                ) : (
+                                  <>
+                                    <Save className="w-3 h-3 mr-1" />
+                                    Opslaan
+                                  </>
                                 )}
                               </Button>
                             </div>
