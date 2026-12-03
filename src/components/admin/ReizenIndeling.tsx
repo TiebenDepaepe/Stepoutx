@@ -43,6 +43,8 @@ import {
   Plus,
   Trash2,
   ArrowRightLeft,
+  Heart,
+  X,
 } from 'lucide-react';
 
 interface ReizenIndelingProps {
@@ -79,6 +81,164 @@ const CHRONOLOGICAL_WEEKS = [
 ];
 
 const TEST_EMAILS = new Set(['kenisdaria1@gmail.com', 'kenisdaria@gmail.com']);
+
+interface InterestColorStyle {
+  pill: string;
+  activePill: string;
+  dot: string;
+  cardRing: string;
+}
+
+const INTEREST_COLOR_PALETTE: InterestColorStyle[] = [
+  {
+    pill: 'bg-rose-100 text-rose-900 border-rose-300',
+    activePill: 'bg-rose-600 text-white border-rose-700 shadow-xs',
+    dot: 'bg-rose-500',
+    cardRing: 'ring-2 ring-rose-400 border-rose-400 bg-rose-50/40',
+  },
+  {
+    pill: 'bg-sky-100 text-sky-900 border-sky-300',
+    activePill: 'bg-sky-600 text-white border-sky-700 shadow-xs',
+    dot: 'bg-sky-500',
+    cardRing: 'ring-2 ring-sky-400 border-sky-400 bg-sky-50/40',
+  },
+  {
+    pill: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    activePill: 'bg-emerald-600 text-white border-emerald-700 shadow-xs',
+    dot: 'bg-emerald-500',
+    cardRing: 'ring-2 ring-emerald-400 border-emerald-400 bg-emerald-50/40',
+  },
+  {
+    pill: 'bg-amber-100 text-amber-900 border-amber-300',
+    activePill: 'bg-amber-600 text-white border-amber-700 shadow-xs',
+    dot: 'bg-amber-500',
+    cardRing: 'ring-2 ring-amber-400 border-amber-400 bg-amber-50/40',
+  },
+  {
+    pill: 'bg-violet-100 text-violet-900 border-violet-300',
+    activePill: 'bg-violet-600 text-white border-violet-700 shadow-xs',
+    dot: 'bg-violet-500',
+    cardRing: 'ring-2 ring-violet-400 border-violet-400 bg-violet-50/40',
+  },
+  {
+    pill: 'bg-teal-100 text-teal-900 border-teal-300',
+    activePill: 'bg-teal-600 text-white border-teal-700 shadow-xs',
+    dot: 'bg-teal-500',
+    cardRing: 'ring-2 ring-teal-400 border-teal-400 bg-teal-50/40',
+  },
+  {
+    pill: 'bg-orange-100 text-orange-900 border-orange-300',
+    activePill: 'bg-orange-600 text-white border-orange-700 shadow-xs',
+    dot: 'bg-orange-500',
+    cardRing: 'ring-2 ring-orange-400 border-orange-400 bg-orange-50/40',
+  },
+  {
+    pill: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    activePill: 'bg-indigo-600 text-white border-indigo-700 shadow-xs',
+    dot: 'bg-indigo-500',
+    cardRing: 'ring-2 ring-indigo-400 border-indigo-400 bg-indigo-50/40',
+  },
+  {
+    pill: 'bg-pink-100 text-pink-900 border-pink-300',
+    activePill: 'bg-pink-600 text-white border-pink-700 shadow-xs',
+    dot: 'bg-pink-500',
+    cardRing: 'ring-2 ring-pink-400 border-pink-400 bg-pink-50/40',
+  },
+  {
+    pill: 'bg-lime-100 text-lime-900 border-lime-300',
+    activePill: 'bg-lime-600 text-white border-lime-700 shadow-xs',
+    dot: 'bg-lime-500',
+    cardRing: 'ring-2 ring-lime-400 border-lime-400 bg-lime-50/40',
+  },
+  {
+    pill: 'bg-cyan-100 text-cyan-900 border-cyan-300',
+    activePill: 'bg-cyan-600 text-white border-cyan-700 shadow-xs',
+    dot: 'bg-cyan-500',
+    cardRing: 'ring-2 ring-cyan-400 border-cyan-400 bg-cyan-50/40',
+  },
+  {
+    pill: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300',
+    activePill: 'bg-fuchsia-600 text-white border-fuchsia-700 shadow-xs',
+    dot: 'bg-fuchsia-500',
+    cardRing: 'ring-2 ring-fuchsia-400 border-fuchsia-400 bg-fuchsia-50/40',
+  },
+  {
+    pill: 'bg-blue-100 text-blue-900 border-blue-300',
+    activePill: 'bg-blue-600 text-white border-blue-700 shadow-xs',
+    dot: 'bg-blue-500',
+    cardRing: 'ring-2 ring-blue-400 border-blue-400 bg-blue-50/40',
+  },
+  {
+    pill: 'bg-yellow-100 text-yellow-900 border-yellow-300',
+    activePill: 'bg-yellow-600 text-white border-yellow-700 shadow-xs',
+    dot: 'bg-yellow-500',
+    cardRing: 'ring-2 ring-yellow-400 border-yellow-400 bg-yellow-50/40',
+  },
+];
+
+const KNOWN_INTEREST_INDEX: Record<string, number> = {
+  'reizen': 1,
+  'muziek': 4,
+  'uitgaan': 8,
+  'koffie & terrasjes': 3,
+  'sport': 2,
+  'dieren': 6,
+  'wandelen': 5,
+  'gezelschapsspellen': 7,
+  'films & series': 11,
+  'natuur': 9,
+  'festivals': 0,
+  'creatief bezig zijn': 10,
+  'steden ontdekken': 12,
+  'lopen': 2,
+  'koken': 13,
+  'social media': 8,
+  'nieuwe restaurants ontdekken': 6,
+  'fitness': 5,
+  'lezen': 4,
+  'dansen': 0,
+  'kunst & cultuur': 7,
+  'fotografie': 10,
+  'gamen': 12,
+};
+
+function getInterestColorStyle(interest: string): InterestColorStyle {
+  const key = interest.trim().toLowerCase();
+  if (key in KNOWN_INTEREST_INDEX) {
+    return INTEREST_COLOR_PALETTE[KNOWN_INTEREST_INDEX[key] % INTEREST_COLOR_PALETTE.length];
+  }
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return INTEREST_COLOR_PALETTE[hash % INTEREST_COLOR_PALETTE.length];
+}
+
+function getPersonInterests(item: Inschrijving): string[] {
+  const raw = item.vrije_tijd_interesses || [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of raw) {
+    const clean = (entry || '').trim();
+    if (!clean || clean.toLowerCase() === 'andere') continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
+function computeInterestCounts(people: DeduplicatedPerson[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const p of people) {
+    for (const interest of getPersonInterests(p.primary)) {
+      counts.set(interest, (counts.get(interest) || 0) + 1);
+    }
+  }
+  return counts;
+}
 
 function normalizePersonName(naam?: string | null): string {
   return (naam || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -157,6 +317,8 @@ export function ReizenIndeling({
 
   // Per week bijhouden welke personKeys momenteel zijn aangevinkt
   const [selectedByWeek, setSelectedByWeek] = useState<Record<string, Set<string>>>({});
+  // Per week bijhouden welke gemeenschappelijke interesses zijn aangeklikt om te highlighten
+  const [selectedInterestsByWeek, setSelectedInterestsByWeek] = useState<Record<string, string[]>>({});
   const [savingWeek, setSavingWeek] = useState<string | null>(null);
   const [savingWaitlistWeek, setSavingWaitlistWeek] = useState<string | null>(null);
   const [removingPersonKey, setRemovingPersonKey] = useState<string | null>(null);
@@ -396,12 +558,29 @@ export function ReizenIndeling({
           existing.primary = {
             ...item,
             expeditie_voorkeur: existing.primary.expeditie_voorkeur || item.expeditie_voorkeur,
+            vrije_tijd_interesses:
+              (item.vrije_tijd_interesses && item.vrije_tijd_interesses.length > 0
+                ? item.vrije_tijd_interesses
+                : existing.primary.vrije_tijd_interesses) || [],
           };
-        } else if (!existing.primary.expeditie_voorkeur && item.expeditie_voorkeur) {
-          existing.primary = {
-            ...existing.primary,
-            expeditie_voorkeur: item.expeditie_voorkeur,
-          };
+        } else {
+          if (!existing.primary.expeditie_voorkeur && item.expeditie_voorkeur) {
+            existing.primary = {
+              ...existing.primary,
+              expeditie_voorkeur: item.expeditie_voorkeur,
+            };
+          }
+          if (
+            (!existing.primary.vrije_tijd_interesses ||
+              existing.primary.vrije_tijd_interesses.length === 0) &&
+            item.vrije_tijd_interesses &&
+            item.vrije_tijd_interesses.length > 0
+          ) {
+            existing.primary = {
+              ...existing.primary,
+              vrije_tijd_interesses: item.vrije_tijd_interesses,
+            };
+          }
         }
         if (!existing.toegewezenReis && item.toegewezen_reis) {
           existing.toegewezenReis = item.toegewezen_reis;
@@ -802,6 +981,105 @@ export function ReizenIndeling({
 
     onNotesChange(person.allIds, textToSave);
     setOpenNoteEditors((prev) => ({ ...prev, [key]: false }));
+  };
+
+  const toggleInterestInWeek = (week: string, interest: string) => {
+    setSelectedInterestsByWeek((prev) => {
+      const current = prev[week] || [];
+      const exists = current.includes(interest);
+      return {
+        ...prev,
+        [week]: exists ? current.filter((i) => i !== interest) : [...current, interest],
+      };
+    });
+  };
+
+  const clearInterestsInWeek = (week: string) => {
+    setSelectedInterestsByWeek((prev) => ({
+      ...prev,
+      [week]: [],
+    }));
+  };
+
+  const getInterestHighlightInfo = (
+    item: Inschrijving,
+    activeInterests: string[]
+  ): { matches: boolean; matchedInterests: string[]; ringClass: string } => {
+    if (activeInterests.length === 0) {
+      return { matches: true, matchedInterests: [], ringClass: '' };
+    }
+    const personInterests = getPersonInterests(item);
+    const matchedInterests = activeInterests.filter((i) => personInterests.includes(i));
+    if (matchedInterests.length === 0) {
+      return { matches: false, matchedInterests: [], ringClass: '' };
+    }
+    const primaryStyle = getInterestColorStyle(matchedInterests[0]);
+    return {
+      matches: true,
+      matchedInterests,
+      ringClass: primaryStyle.cardRing,
+    };
+  };
+
+  const renderInterestBadges = (
+    item: Inschrijving,
+    weekInterestCounts: Map<string, number>,
+    activeInterests: string[],
+    week: string
+  ) => {
+    const interests = getPersonInterests(item);
+    if (interests.length === 0) return null;
+
+    // Sorteer gemeenschappelijke interesses (count >= 2) eerst
+    const sorted = [...interests].sort((a, b) => {
+      const countA = weekInterestCounts.get(a) || 0;
+      const countB = weekInterestCounts.get(b) || 0;
+      if (countA !== countB) return countB - countA;
+      return a.localeCompare(b);
+    });
+
+    return (
+      <div className="flex flex-wrap items-center gap-1 mt-2">
+        {sorted.map((interest) => {
+          const count = weekInterestCounts.get(interest) || 0;
+          const isShared = count >= 2;
+          const isSelected = activeInterests.includes(interest);
+          const color = getInterestColorStyle(interest);
+
+          return (
+            <button
+              key={interest}
+              type="button"
+              onClick={() => toggleInterestInWeek(week, interest)}
+              title={
+                isShared
+                  ? `Gedeeld door ${count} personen in ${week} — klik om iedereen met "${interest}" uit te lichten`
+                  : `Enkel ${item.naam} heeft deze interesse in ${week}`
+              }
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-all cursor-pointer ${
+                isSelected
+                  ? color.activePill
+                  : isShared
+                    ? `${color.pill} hover:brightness-95`
+                    : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              {isShared && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isSelected ? 'bg-white' : color.dot
+                  }`}
+                />
+              )}
+              <span>{interest}</span>
+              {isShared && (
+                <span className={isSelected ? 'opacity-90' : 'opacity-70'}>({count})</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
   };
 
   const renderDestinationBadge = (voorkeur?: string | null, small = false) => {
@@ -1375,8 +1653,80 @@ export function ReizenIndeling({
                     </div>
                   )}
 
-                  {isExpanded && (
+                  {isExpanded && (() => {
+                    const allPeopleInWeek = [
+                      ...tripSlots.flatMap((s) => s.assigned),
+                      ...waitlisted,
+                      ...available,
+                    ];
+                    const weekInterestCounts = computeInterestCounts(allPeopleInWeek);
+                    const weekSharedInterests = Array.from(weekInterestCounts.entries())
+                      .filter(([, count]) => count >= 2)
+                      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+                    const activeWeekInterests = selectedInterestsByWeek[week] || [];
+
+                    return (
                     <div className="p-5 sm:p-7 space-y-8">
+                      {/* GEMEENSCHAPPELIJKE INTERESSES IN DEZE REISWEEK */}
+                      {weekSharedInterests.length > 0 && (
+                        <div className="rounded-2xl bg-gradient-to-r from-lavender/35 via-white to-mint/30 border border-purple-accent/20 p-4 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Heart className="w-4 h-4 text-purple-accent shrink-0" />
+                              <span className="text-xs sm:text-sm font-display font-bold text-charcoal">
+                                Gemeenschappelijke interesses in {week}
+                              </span>
+                              <span className="text-[11px] text-gray-soft hidden sm:inline">
+                                (elke gedeelde interesse heeft een eigen kleur — klik om matchende mensen uit te lichten)
+                              </span>
+                            </div>
+                            {activeWeekInterests.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => clearInterestsInWeek(week)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-200 text-xs font-semibold text-charcoal transition-colors"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                Wis selectie ({activeWeekInterests.length})
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {weekSharedInterests.map(([interest, count]) => {
+                              const color = getInterestColorStyle(interest);
+                              const isSelected = activeWeekInterests.includes(interest);
+                              return (
+                                <button
+                                  key={interest}
+                                  type="button"
+                                  onClick={() => toggleInterestInWeek(week, interest)}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+                                    isSelected
+                                      ? color.activePill
+                                      : `${color.pill} hover:brightness-95`
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                      isSelected ? 'bg-white' : color.dot
+                                    }`}
+                                  />
+                                  <span>{interest}</span>
+                                  <span
+                                    className={`text-[11px] ${
+                                      isSelected ? 'text-white/90' : 'opacity-75'
+                                    }`}
+                                  >
+                                    ({count})
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* DEEL 1: REIZEN VOOR DEZE DATUM (REIS 1, REIS 2, ...) + BEGELEIDER PER REIS */}
                       <div className="space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1545,16 +1895,63 @@ export function ReizenIndeling({
                                   .
                                 </p>
                               ) : (
+                                <>
+                                  {(() => {
+                                    const slotInterestCounts = computeInterestCounts(slotAssigned);
+                                    const slotShared = Array.from(slotInterestCounts.entries())
+                                      .filter(([, c]) => c >= 2)
+                                      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+                                    if (slotShared.length === 0) return null;
+                                    return (
+                                      <div className="mb-3 p-3 rounded-xl bg-white/85 border border-green-200/80 flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[11px] font-bold text-[#1F4E37] mr-1 flex items-center gap-1">
+                                          <Heart className="w-3.5 h-3.5" />
+                                          Gemeenschappelijk in deze groep:
+                                        </span>
+                                        {slotShared.map(([interest, count]) => {
+                                          const color = getInterestColorStyle(interest);
+                                          const isSelected = activeWeekInterests.includes(interest);
+                                          return (
+                                            <button
+                                              key={interest}
+                                              type="button"
+                                              onClick={() => toggleInterestInWeek(week, interest)}
+                                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold transition-all cursor-pointer ${
+                                                isSelected ? color.activePill : color.pill
+                                              }`}
+                                            >
+                                              <span
+                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                  isSelected ? 'bg-white' : color.dot
+                                                }`}
+                                              />
+                                              {interest} ({count}/{slotAssigned.length})
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                   {slotAssigned.map((person) => {
                                     const item = person.primary;
                                     const key = getPersonKey(item);
                                     const isRemoving = removingPersonKey === key;
+                                    const interestHighlight = getInterestHighlightInfo(
+                                      item,
+                                      activeWeekInterests
+                                    );
 
                                     return (
                                       <div
                                         key={key}
-                                        className="bg-white rounded-2xl p-4 border border-green-200 shadow-xs flex flex-col justify-between gap-3"
+                                        className={`rounded-2xl p-4 border shadow-xs flex flex-col justify-between gap-3 transition-all ${
+                                          activeWeekInterests.length > 0
+                                            ? interestHighlight.matches
+                                              ? interestHighlight.ringClass
+                                              : 'bg-white border-green-200 opacity-40'
+                                            : 'bg-white border-green-200'
+                                        }`}
                                       >
                                         <div>
                                           <div className="flex items-start justify-between gap-3">
@@ -1613,6 +2010,13 @@ export function ReizenIndeling({
                                               </span>
                                             )}
                                           </div>
+
+                                          {renderInterestBadges(
+                                            item,
+                                            weekInterestCounts,
+                                            activeWeekInterests,
+                                            week
+                                          )}
 
                                           {renderNoteArea(person)}
                                         </div>
@@ -1748,6 +2152,7 @@ export function ReizenIndeling({
                                     );
                                   })}
                                 </div>
+                                </>
                               )}
                             </div>
                           );
@@ -1771,14 +2176,24 @@ export function ReizenIndeling({
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {waitlisted.map((person) => {
-                              const item = person.primary;
+                                  const item = person.primary;
                               const key = getPersonKey(item);
                               const isBusy = removingPersonKey === key;
+                              const interestHighlight = getInterestHighlightInfo(
+                                item,
+                                activeWeekInterests
+                              );
 
                               return (
                                 <div
                                   key={key}
-                                  className="bg-white rounded-2xl p-4 border border-amber-200 shadow-xs flex flex-col justify-between gap-3"
+                                  className={`rounded-2xl p-4 border shadow-xs flex flex-col justify-between gap-3 transition-all ${
+                                    activeWeekInterests.length > 0
+                                      ? interestHighlight.matches
+                                        ? interestHighlight.ringClass
+                                        : 'bg-white border-amber-200 opacity-40'
+                                      : 'bg-white border-amber-200'
+                                  }`}
                                 >
                                   <div>
                                     <div className="flex items-start justify-between gap-3">
@@ -1806,6 +2221,13 @@ export function ReizenIndeling({
 
                                       {renderDestinationBadge(item.expeditie_voorkeur)}
                                     </div>
+
+                                    {renderInterestBadges(
+                                      item,
+                                      weekInterestCounts,
+                                      activeWeekInterests,
+                                      week
+                                    )}
 
                                     {renderNoteArea(person)}
                                   </div>
@@ -1993,8 +2415,12 @@ export function ReizenIndeling({
                               const otherWeeks = person.allBeschikbaarheid.filter(
                                 (w) => w !== week
                               );
+                              const interestHighlight = getInterestHighlightInfo(
+                                item,
+                                activeWeekInterests
+                              );
 
-                              const cardBorderClass = isChecked
+                              const baseCardBorderClass = isChecked
                                 ? 'bg-lavender/25 border-purple-accent ring-2 ring-purple-accent/30 shadow-sm'
                                 : person.beoordelingKleur === 'groen'
                                   ? 'bg-emerald-50/40 hover:bg-emerald-50/70 border-emerald-300'
@@ -2003,6 +2429,13 @@ export function ReizenIndeling({
                                     : person.beoordelingKleur === 'rood'
                                       ? 'bg-red-50/35 hover:bg-red-50/60 border-red-300'
                                       : 'bg-gray-50/70 hover:bg-white border-gray-200/80 hover:border-purple-accent/30';
+
+                              const cardBorderClass =
+                                activeWeekInterests.length > 0
+                                  ? interestHighlight.matches
+                                    ? `${baseCardBorderClass} ${interestHighlight.ringClass}`
+                                    : `${baseCardBorderClass} opacity-40`
+                                  : baseCardBorderClass;
 
                               return (
                                 <div
@@ -2067,6 +2500,13 @@ export function ReizenIndeling({
                                         </span>
                                       )}
                                     </div>
+
+                                    {renderInterestBadges(
+                                      item,
+                                      weekInterestCounts,
+                                      activeWeekInterests,
+                                      week
+                                    )}
 
                                     {/* Vriend(in) waarschuwing indien van toepassing */}
                                     {item.vrienden_ingeschreven && (
@@ -2241,7 +2681,8 @@ export function ReizenIndeling({
                         </div>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             }
