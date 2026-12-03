@@ -369,11 +369,15 @@ export function AdminBetalingen({
       let totalDue = 0;
       let totalReceived = 0;
       let confirmedCount = 0;
+      let tripConfirmedCount = 0;
 
       for (const m of members) {
         const fields = getModePaymentFields(m.primary);
         totalDue += fields.totaal;
         totalReceived += fields.betaald;
+        if (m.primary.reis_bevestigd || fields.betaald > 0) {
+          tripConfirmedCount += 1;
+        }
         if (
           fields.status === 'Voorschot betaald' ||
           fields.status === 'Volledig betaald' ||
@@ -390,6 +394,7 @@ export function AdminBetalingen({
         totalReceived,
         totalOutstanding: Math.max(totalDue - totalReceived, 0),
         confirmedCount,
+        tripConfirmedCount,
       };
     });
   }, [selectedParticipants, getModePaymentFields]);
@@ -865,7 +870,11 @@ export function AdminBetalingen({
 
               if (statusFilter === 'paid' && !isPaid) return false;
               if (statusFilter === 'unpaid' && isPaid) return false;
-              if (
+              if (statusFilter === 'Bevestigd (nog niet betaald)') {
+                const isTripConfirmedUnpaid =
+                  Boolean(m.primary.reis_bevestigd) && !isPaid && !m.primary.geannuleerd;
+                if (!isTripConfirmedUnpaid && fields.status !== statusFilter) return false;
+              } else if (
                 statusFilter !== 'all' &&
                 statusFilter !== 'paid' &&
                 statusFilter !== 'unpaid' &&
@@ -926,6 +935,10 @@ export function AdminBetalingen({
                       <h2 className="text-lg sm:text-xl font-display font-bold text-charcoal">
                         Expeditie: {group.tripKey}
                       </h2>
+                      <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 text-xs font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                        {group.tripConfirmedCount} / {group.members.length} bevestigd
+                      </Badge>
                       <Badge className="bg-[#1F4E37] text-mint border-[#1F4E37] text-xs font-semibold">
                         <Users className="w-3.5 h-3.5 mr-1" />
                         {group.confirmedCount} / {group.members.length} betaald
@@ -1061,6 +1074,13 @@ export function AdminBetalingen({
                         })
                       : 'Nog niet betaald';
 
+                    const confirmedDateFormatted = item.reis_bevestigd_datum
+                      ? format(new Date(item.reis_bevestigd_datum), "d MMM yyyy 'om' HH:mm", {
+                          locale: nl,
+                        })
+                      : null;
+                    const isTripConfirmed = Boolean(item.reis_bevestigd) || betaaldNum > 0;
+
                     return (
                       <div
                         key={`${viewMode}-${item.id}`}
@@ -1092,6 +1112,35 @@ export function AdminBetalingen({
                                 {item.naam}
                               </button>
 
+                              <span
+                                title={
+                                  confirmedDateFormatted
+                                    ? `Deelname bevestigd op ${confirmedDateFormatted}`
+                                    : undefined
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                  isTripConfirmed
+                                    ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                    : item.geannuleerd
+                                      ? 'bg-red-100 text-red-800 border border-red-300'
+                                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                {isTripConfirmed ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Deelname bevestigd
+                                  </>
+                                ) : item.geannuleerd ? (
+                                  'Deelname geannuleerd'
+                                ) : (
+                                  <>
+                                    <Clock className="w-3.5 h-3.5" />
+                                    Nog niet bevestigd
+                                  </>
+                                )}
+                              </span>
+
                               <Badge
                                 className={`text-xs font-semibold ${getBetalingStatusColor(fields.status)}`}
                               >
@@ -1114,6 +1163,11 @@ export function AdminBetalingen({
                               <span>
                                 <strong>Expeditie:</strong> {p.toegewezenReis}
                               </span>
+                              {isTripConfirmed && confirmedDateFormatted && (
+                                <span className="text-emerald-800">
+                                  <strong>Bevestigd op:</strong> {confirmedDateFormatted}
+                                </span>
+                              )}
                               <span>
                                 <strong>Betaaldatum:</strong> {paidDateFormatted}
                               </span>
