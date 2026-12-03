@@ -99,10 +99,12 @@ export function getSupabaseAdmin(): {
 }
 
 export function normalizeName(raw?: string | null): string {
-  const cleaned = (raw || '').trim().replace(/\s+/g, ' ').toLowerCase();
-  return cleaned
+  return (raw || '')
+    .trim()
+    .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '');
 }
 
 export function getBaseExpeditionDate(toegewezenReis: string): string {
