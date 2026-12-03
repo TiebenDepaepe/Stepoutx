@@ -165,6 +165,25 @@ export async function updateInschrijvingNotities(
   return { success: true, error: null };
 }
 
+export async function updateInschrijvingNotitiesForIds(
+  ids: string[],
+  notities: string
+): Promise<{ success: boolean; error: Error | null }> {
+  if (ids.length === 0) return { success: true, error: null };
+
+  const { error } = await supabase
+    .from(TABLE_NAME)
+    .update({ notities })
+    .in('id', ids);
+
+  if (error) {
+    console.error('Error updating notities for ids:', error);
+    return { success: false, error: new Error(error.message) };
+  }
+
+  return { success: true, error: null };
+}
+
 /**
  * Assign one or more inschrijvingen to a trip week (or pass null to unassign).
  * Preserves the original beschikbaarheid array.
@@ -687,6 +706,10 @@ export async function updateDeelnemerBetalingAdmin(
     bevestiging_voorwaarden_akkoord: boolean;
     bevestiging_voorwaarden_datum: string | null;
     toegewezen_reis: string | null;
+    wachtrij_reis: string | null;
+    reis_bevestigd: boolean;
+    geannuleerd: boolean;
+    geannuleerd_datum: string | null;
   }>
 ): Promise<{ success: boolean; error: Error | null }> {
   if (ids.length === 0) return { success: true, error: null };
@@ -702,5 +725,32 @@ export async function updateDeelnemerBetalingAdmin(
   }
 
   return { success: true, error: null };
+}
+
+/**
+ * Admin: Zet een deelnemer (alle rijen van die persoon) op Geannuleerd of herstel deze weer.
+ */
+export async function setDeelnemerGeannuleerd(
+  ids: string[],
+  geannuleerd: boolean,
+  hasPaidAmount = false
+): Promise<{ success: boolean; error: Error | null }> {
+  if (ids.length === 0) return { success: true, error: null };
+
+  const updates = geannuleerd
+    ? {
+        geannuleerd: true,
+        geannuleerd_datum: new Date().toISOString(),
+        reis_bevestigd: false,
+        betaling_status: 'Geannuleerd' as BetalingStatus,
+        wachtrij_reis: null,
+      }
+    : {
+        geannuleerd: false,
+        geannuleerd_datum: null,
+        ...(!hasPaidAmount ? { betaling_status: 'Wacht op bevestiging' as BetalingStatus } : {}),
+      };
+
+  return updateDeelnemerBetalingAdmin(ids, updates);
 }
 

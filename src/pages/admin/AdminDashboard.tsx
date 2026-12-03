@@ -12,6 +12,7 @@ import { EmailList } from '@/components/admin/EmailList';
 import { ReizenIndeling } from '@/components/admin/ReizenIndeling';
 import { AdminPlanning } from '@/components/admin/AdminPlanning';
 import { AdminBetalingen } from '@/components/admin/AdminBetalingen';
+import { AdminGeannuleerd, isInschrijvingGeannuleerd } from '@/components/admin/AdminGeannuleerd';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -26,7 +27,8 @@ import {
   Mail,
   Calendar,
   ListTodo,
-  CreditCard
+  CreditCard,
+  UserX
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
@@ -44,7 +46,7 @@ export default function AdminDashboard() {
   const [selectedVideoPath, setSelectedVideoPath] = useState<string | null>(null);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const [videoLoadFailed, setVideoLoadFailed] = useState(false);
-  const [activeView, setActiveView] = useState<'inschrijvingen' | 'reizen' | 'betalingen' | 'emails' | 'planning'>('reizen');
+  const [activeView, setActiveView] = useState<'inschrijvingen' | 'reizen' | 'betalingen' | 'geannuleerd' | 'emails' | 'planning'>('reizen');
   const [nieuwsbriefEmails, setNieuwsbriefEmails] = useState<NieuwsbriefEmail[]>([]);
   const [isLoadingEmails, setIsLoadingEmails] = useState(false);
 
@@ -82,13 +84,24 @@ export default function AdminDashboard() {
   }, []);
 
   const handleRefresh = () => {
-    if (activeView === 'inschrijvingen' || activeView === 'reizen') {
+    if (activeView === 'inschrijvingen' || activeView === 'reizen' || activeView === 'geannuleerd') {
       fetchInschrijvingen();
     } else {
       fetchNieuwsbriefEmails();
       fetchInschrijvingen(); // needed for inschrijving emails in the email list
     }
   };
+
+  const cancelledCount = (() => {
+    const names = new Set<string>();
+    for (const item of inschrijvingen) {
+      if (isInschrijvingGeannuleerd(item)) {
+        const key = (item.naam || '').trim().toLowerCase() || item.id;
+        names.add(key);
+      }
+    }
+    return names.size;
+  })();
 
   const handleAssignmentChange = useCallback((ids: string[], toegewezenReis: string | null) => {
     const idSet = new Set(ids);
@@ -296,6 +309,22 @@ export default function AdminDashboard() {
                   <span>Betalingen</span>
                 </button>
                 <button
+                  onClick={() => setActiveView('geannuleerd')}
+                  className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+                    activeView === 'geannuleerd'
+                      ? 'bg-white text-red-700 shadow-sm'
+                      : 'text-gray-soft hover:text-red-700'
+                  }`}
+                >
+                  <UserX className="w-4 h-4" />
+                  <span>Geannuleerd</span>
+                  {cancelledCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-red-700 text-[11px] font-bold leading-5">
+                      {cancelledCount}
+                    </span>
+                  )}
+                </button>
+                <button
                   onClick={() => setActiveView('inschrijvingen')}
                   className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
                     activeView === 'inschrijvingen'
@@ -478,6 +507,38 @@ export default function AdminDashboard() {
         ) : activeView === 'betalingen' ? (
           <div className="relative">
             <AdminBetalingen
+              inschrijvingen={inschrijvingen}
+              onOpenDetail={handleSelect}
+              onRefresh={fetchInschrijvingen}
+            />
+
+            {selectedInschrijving && (
+              <div
+                className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-xs flex justify-end"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setSelectedInschrijving(null);
+                  }
+                }}
+              >
+                <div className="w-full max-w-3xl bg-white h-full shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-right duration-200">
+                  <InschrijvingDetail
+                    inschrijving={selectedInschrijving}
+                    onBack={() => setSelectedInschrijving(null)}
+                    onUpdate={handleUpdate}
+                    isLoadingMedia={isLoadingMedia}
+                    imagePath={selectedImagePath}
+                    videoPath={selectedVideoPath}
+                    imageLoadFailed={imageLoadFailed}
+                    videoLoadFailed={videoLoadFailed}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : activeView === 'geannuleerd' ? (
+          <div className="relative">
+            <AdminGeannuleerd
               inschrijvingen={inschrijvingen}
               onOpenDetail={handleSelect}
               onRefresh={fetchInschrijvingen}

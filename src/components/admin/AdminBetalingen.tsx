@@ -12,10 +12,12 @@ import {
   getAllReisPaymentDeadlines,
   saveReisDeadline,
   saveReisPaymentDeadline,
+  setDeelnemerGeannuleerd,
   updateDeelnemerBetalingAdmin,
   calculateDefaultRemainingPaymentDate,
   isFebruariExpeditie,
 } from '@/services/inschrijvingenService';
+import { isInschrijvingGeannuleerd } from './AdminGeannuleerd';
 import {
   adminSyncAllMolliePayments,
   adminSyncSingleMolliePayment,
@@ -44,6 +46,7 @@ import {
   ShieldCheck,
   Undo2,
   Users,
+  UserX,
   AlertTriangle,
   Receipt,
 } from 'lucide-react';
@@ -243,12 +246,13 @@ export function AdminBetalingen({
     [betalingen]
   );
 
-  // Groepeer alle geselecteerde deelnemers per unieke persoon
+  // Groepeer alle actieve geselecteerde deelnemers per unieke persoon (geannuleerden staan op het tabblad Geannuleerd)
   const selectedParticipants = useMemo<SelectedPersonGroup[]>(() => {
     const map = new Map<string, SelectedPersonGroup>();
 
     for (const item of inschrijvingen) {
       if (!item.toegewezen_reis || !item.toegewezen_reis.trim()) continue;
+      if (isInschrijvingGeannuleerd(item)) continue;
       const normName = normalizePersonName(item.naam);
       const key = normName || item.id;
       const existing = map.get(key);
@@ -605,6 +609,26 @@ export function AdminBetalingen({
     setTimeout(() => {
       setSavedPersonId((prev) => (prev === p.primary.id ? null : prev));
     }, 2000);
+    onRefresh();
+  };
+
+  const handleMarkCancelled = async (p: SelectedPersonGroup) => {
+    const confirmed = window.confirm(
+      `Weet je zeker dat je ${p.primary.naam} wilt verplaatsen naar de lijst Geannuleerd?`
+    );
+    if (!confirmed) return;
+
+    setSavingPersonId(p.primary.id);
+    setErrorMsg(null);
+
+    const { success, error } = await setDeelnemerGeannuleerd(p.allIds, true);
+    setSavingPersonId(null);
+
+    if (!success) {
+      setErrorMsg(error?.message || 'Kon deelnemer niet op Geannuleerd zetten.');
+      return;
+    }
+
     onRefresh();
   };
 
@@ -1210,6 +1234,16 @@ export function AdminBetalingen({
                             >
                               <Eye className="w-3.5 h-3.5" />
                               Formulier
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isSavingThis}
+                              onClick={() => handleMarkCancelled(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                              Geannuleerd
                             </button>
 
                             <button

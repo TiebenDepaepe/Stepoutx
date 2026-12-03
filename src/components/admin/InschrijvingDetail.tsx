@@ -18,8 +18,10 @@ import {
   updateInschrijvingStatus,
   updateInschrijvingNotities,
   getBetalingStatusColor,
-  calculateDefaultRemainingPaymentDate
+  calculateDefaultRemainingPaymentDate,
+  setDeelnemerGeannuleerd
 } from '@/services/inschrijvingenService';
+import { isInschrijvingGeannuleerd } from './AdminGeannuleerd';
 import { 
   User, 
   Mail, 
@@ -44,7 +46,9 @@ import {
   CheckCircle2,
   ArrowLeft,
   Compass,
-  ShieldCheck
+  ShieldCheck,
+  UserX,
+  RotateCcw
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { nl } from 'date-fns/locale';
@@ -104,6 +108,25 @@ export function InschrijvingDetail({
     setIsSaving(false);
     setShowSaveSuccess(true);
     setTimeout(() => setShowSaveSuccess(false), 2000);
+    onUpdate?.();
+  };
+
+  const [isTogglingCancelled, setIsTogglingCancelled] = useState(false);
+  const isCancelled = isInschrijvingGeannuleerd(inschrijving);
+
+  const handleToggleCancelled = async () => {
+    const nextState = !isCancelled;
+    const confirmed = window.confirm(
+      nextState
+        ? `Weet je zeker dat je ${inschrijving.naam} op de lijst Geannuleerd wilt zetten?`
+        : `Weet je zeker dat je ${inschrijving.naam} wilt herstellen van de lijst Geannuleerd?`
+    );
+    if (!confirmed) return;
+
+    setIsTogglingCancelled(true);
+    const hasPaid = Number(inschrijving.betaald_bedrag ?? 0) > 0;
+    await setDeelnemerGeannuleerd([inschrijving.id], nextState, hasPaid);
+    setIsTogglingCancelled(false);
     onUpdate?.();
   };
 
@@ -228,13 +251,36 @@ export function InschrijvingDetail({
             </div>
           </div>
           
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             {showSaveSuccess && (
               <div className="flex items-center gap-2 text-green-600 text-sm">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Opgeslagen!</span>
               </div>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleToggleCancelled}
+              disabled={isTogglingCancelled}
+              className={
+                isCancelled
+                  ? 'border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                  : 'border-red-300 text-red-700 hover:bg-red-50'
+              }
+            >
+              {isCancelled ? (
+                <>
+                  <RotateCcw className="h-4 w-4 mr-1.5" />
+                  Herstel van Geannuleerd
+                </>
+              ) : (
+                <>
+                  <UserX className="h-4 w-4 mr-1.5" />
+                  Zet op Geannuleerd
+                </>
+              )}
+            </Button>
             <Button
               onClick={handleSave}
               disabled={!hasChanges || isSaving}

@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { classifyExpeditieVoorkeur } from '@/lib/expeditieVoorkeur';
+import { isInschrijvingGeannuleerd } from './AdminGeannuleerd';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Calendar,
@@ -294,11 +295,12 @@ export function ReizenIndeling({
     });
   };
 
-  // 1. Filter inschrijvingen op periode (vanaf 7 november vs allemaal) en sluit test-inschrijvingen uit
+  // 1. Filter inschrijvingen op periode (vanaf 7 november vs allemaal) en sluit test-inschrijvingen & geannuleerden uit
   const scopedInschrijvingen = useMemo(() => {
     return inschrijvingen.filter((item) => {
       const emailLower = (item.email || '').trim().toLowerCase();
       if (TEST_EMAILS.has(emailLower)) return false;
+      if (isInschrijvingGeannuleerd(item)) return false;
 
       if (dateScope === 'since_nov7') {
         return new Date(item.created_at) >= new Date('2026-11-07T00:00:00Z');
