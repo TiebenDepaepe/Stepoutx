@@ -7,7 +7,7 @@ import type {
 } from '@/types/inschrijving';
 import {
   BETALING_STATUSSEN,
-  getBetalingStatusColor,
+  getClearParticipantStatus,
   getAllReisDeadlines,
   getAllReisPaymentDeadlines,
   saveReisDeadline,
@@ -803,61 +803,72 @@ export function AdminBetalingen({
           {/* Filter- en zoekbalk */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-4 border-t border-gray-100">
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  statusFilter === 'all'
-                    ? 'bg-charcoal text-white'
-                    : 'bg-gray-100 text-charcoal/70 hover:bg-gray-200'
-                }`}
-              >
-                Alle ({selectedParticipants.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('paid')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  statusFilter === 'paid'
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                }`}
-              >
-                Betaald ({globalTotals.confirmedCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('unpaid')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  statusFilter === 'unpaid'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-amber-50 text-amber-900 hover:bg-amber-100'
-                }`}
-              >
-                Nog niet betaald ({globalTotals.totalParticipants - globalTotals.confirmedCount})
-              </button>
-              {[
-                'Voorschot betaald',
-                'Volledig betaald',
-                'Betaling in verwerking',
-                'Betaling mislukt',
-                'Betaling geannuleerd',
-                'Betaling verlopen',
-                'Terugbetaald',
-              ].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all ${
-                    statusFilter === st
-                      ? 'bg-purple-accent text-white'
-                      : 'bg-gray-100 text-charcoal/70 hover:bg-gray-200'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+              {(() => {
+                const counts = {
+                  betaald_volledig: 0,
+                  betaald_voorschot: 0,
+                  akkoord_niet_betaald: 0,
+                  nog_niet_akkoord: 0,
+                };
+                for (const p of selectedParticipants) {
+                  const f = getModePaymentFields(p.primary);
+                  const cs = getClearParticipantStatus(p.primary, f.betaald, f.totaal, f.status);
+                  if (cs.key in counts) {
+                    counts[cs.key as keyof typeof counts] += 1;
+                  }
+                }
+
+                const filterButtons: Array<{
+                  id: string;
+                  label: string;
+                  activeClass: string;
+                  idleClass: string;
+                }> = [
+                  {
+                    id: 'all',
+                    label: `Alle (${selectedParticipants.length})`,
+                    activeClass: 'bg-charcoal text-white',
+                    idleClass: 'bg-gray-100 text-charcoal/70 hover:bg-gray-200',
+                  },
+                  {
+                    id: 'betaald_volledig',
+                    label: `Betaald volledig (${counts.betaald_volledig})`,
+                    activeClass: 'bg-emerald-600 text-white',
+                    idleClass: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+                  },
+                  {
+                    id: 'betaald_voorschot',
+                    label: `Betaald voorschot (${counts.betaald_voorschot})`,
+                    activeClass: 'bg-green-700 text-white',
+                    idleClass: 'bg-green-50 text-green-800 hover:bg-green-100',
+                  },
+                  {
+                    id: 'akkoord_niet_betaald',
+                    label: `Akkoord maar niet betaald (${counts.akkoord_niet_betaald})`,
+                    activeClass: 'bg-purple-accent text-white',
+                    idleClass: 'bg-purple-50 text-purple-900 hover:bg-purple-100',
+                  },
+                  {
+                    id: 'nog_niet_akkoord',
+                    label: `Nog niet akkoord (${counts.nog_niet_akkoord})`,
+                    activeClass: 'bg-amber-600 text-white',
+                    idleClass: 'bg-amber-50 text-amber-900 hover:bg-amber-100',
+                  },
+                ];
+
+                return filterButtons.map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    onClick={() => setStatusFilter(btn.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                      statusFilter === btn.id ? btn.activeClass : btn.idleClass
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ));
+              })()}
             </div>
 
             <div className="relative w-full md:w-72">
@@ -887,23 +898,14 @@ export function AdminBetalingen({
 
             const filteredMembers = group.members.filter((m) => {
               const fields = getModePaymentFields(m.primary);
-              const isPaid =
-                fields.status === 'Voorschot betaald' ||
-                fields.status === 'Volledig betaald' ||
-                fields.betaald >= 250;
+              const clearStatus = getClearParticipantStatus(
+                m.primary,
+                fields.betaald,
+                fields.totaal,
+                fields.status
+              );
 
-              if (statusFilter === 'paid' && !isPaid) return false;
-              if (statusFilter === 'unpaid' && isPaid) return false;
-              if (statusFilter === 'Bevestigd (nog niet betaald)') {
-                const isTripConfirmedUnpaid =
-                  Boolean(m.primary.reis_bevestigd) && !isPaid && !m.primary.geannuleerd;
-                if (!isTripConfirmedUnpaid && fields.status !== statusFilter) return false;
-              } else if (
-                statusFilter !== 'all' &&
-                statusFilter !== 'paid' &&
-                statusFilter !== 'unpaid' &&
-                fields.status !== statusFilter
-              ) {
+              if (statusFilter !== 'all' && clearStatus.key !== statusFilter) {
                 return false;
               }
 
@@ -1104,30 +1106,30 @@ export function AdminBetalingen({
                         })
                       : null;
                     const isTripConfirmed = Boolean(item.reis_bevestigd) || betaaldNum > 0;
+                    const clearStatus = getClearParticipantStatus(
+                      item,
+                      betaaldNum,
+                      totaalNum,
+                      fields.status
+                    );
 
                     return (
                       <div
                         key={`${viewMode}-${item.id}`}
                         className={`rounded-2xl border p-4 sm:p-5 transition-all space-y-4 ${
-                          fields.status === 'Volledig betaald'
-                            ? 'bg-emerald-50/40 border-emerald-300'
-                            : fields.status === 'Voorschot betaald'
+                          clearStatus.key === 'betaald_volledig'
+                            ? 'bg-emerald-50/45 border-emerald-300'
+                            : clearStatus.key === 'betaald_voorschot'
                               ? 'bg-green-50/40 border-green-300'
-                              : fields.status === 'Betaling in verwerking'
-                                ? 'bg-sky-50/40 border-sky-300'
-                                : fields.status === 'Bevestigd (nog niet betaald)'
-                                  ? 'bg-purple-50/35 border-purple-200'
-                                  : fields.status === 'Geannuleerd' ||
-                                      fields.status === 'Betaling mislukt' ||
-                                      fields.status === 'Betaaltermijn verstreken'
-                                    ? 'bg-red-50/30 border-red-200'
-                                    : 'bg-gray-50/60 border-gray-200'
+                              : clearStatus.key === 'akkoord_niet_betaald'
+                                ? 'bg-purple-50/35 border-purple-200'
+                                : 'bg-gray-50/60 border-gray-200'
                         }`}
                       >
-                        {/* Bovenste rij: Naam, Status, Voorwaarden, Transacties-knop, Formulier, Plaats vrijgeven */}
+                        {/* Bovenste rij: Naam, Duidelijke hoofdstatus, Voorwaarden, Transacties-knop, Formulier */}
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-200/70">
                           <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => onOpenDetail(item)}
@@ -1139,37 +1141,26 @@ export function AdminBetalingen({
                               <span
                                 title={
                                   confirmedDateFormatted
-                                    ? `Deelname bevestigd op ${confirmedDateFormatted}`
+                                    ? `Akkoord op ${confirmedDateFormatted}`
                                     : undefined
                                 }
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                  isTripConfirmed
-                                    ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                                    : item.geannuleerd
-                                      ? 'bg-red-100 text-red-800 border border-red-300'
-                                      : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                }`}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${clearStatus.badgeClass}`}
                               >
-                                {isTripConfirmed ? (
-                                  <>
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    Deelname bevestigd
-                                  </>
-                                ) : item.geannuleerd ? (
-                                  'Deelname geannuleerd'
+                                {clearStatus.key === 'betaald_volledig' ||
+                                clearStatus.key === 'betaald_voorschot' ||
+                                clearStatus.key === 'akkoord_niet_betaald' ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
                                 ) : (
-                                  <>
-                                    <Clock className="w-3.5 h-3.5" />
-                                    Nog niet bevestigd
-                                  </>
+                                  <Clock className="w-3.5 h-3.5" />
                                 )}
+                                {clearStatus.label}
                               </span>
 
-                              <Badge
-                                className={`text-xs font-semibold ${getBetalingStatusColor(fields.status)}`}
-                              >
-                                {fields.status}
-                              </Badge>
+                              {clearStatus.mollieSubNote && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                                  {clearStatus.mollieSubNote}
+                                </span>
+                              )}
 
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${

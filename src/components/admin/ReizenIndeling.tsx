@@ -10,7 +10,7 @@ import {
   deleteReisBegeleider,
   getAllReisNotities,
   saveReisNotitie,
-  getBetalingStatusColor,
+  getClearParticipantStatus,
 } from '@/services/inschrijvingenService';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -1974,15 +1974,23 @@ export function ReizenIndeling({
                                                   </span>
                                                 )}
                                                 {renderVoorwaardenBadge(item)}
-                                                <span
-                                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getBetalingStatusColor(
-                                                    item.betaling_status || 'Wacht op bevestiging'
-                                                  )}`}
-                                                >
-                                                  {item.betaling_status || 'Wacht op bevestiging'} • €
-                                                  {Number(item.betaald_bedrag ?? 0)}/€
-                                                  {Number(item.totaal_bedrag ?? 450)}
-                                                </span>
+                                                {(() => {
+                                                  const clearStatus = getClearParticipantStatus(
+                                                    item,
+                                                    Number(item.betaald_bedrag ?? 0),
+                                                    Number(item.totaal_bedrag ?? 450),
+                                                    item.betaling_status
+                                                  );
+                                                  return (
+                                                    <span
+                                                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${clearStatus.badgeClass}`}
+                                                    >
+                                                      {clearStatus.label} • €
+                                                      {Number(item.betaald_bedrag ?? 0)}/€
+                                                      {Number(item.totaal_bedrag ?? 450)}
+                                                    </span>
+                                                  );
+                                                })()}
                                               </div>
                                             </div>
 

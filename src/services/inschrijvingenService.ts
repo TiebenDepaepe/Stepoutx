@@ -429,6 +429,88 @@ export const BETALING_STATUSSEN: BetalingStatus[] = [
   'Betaaltermijn verstreken',
 ];
 
+export type ClearParticipantStatusKey =
+  | 'betaald_volledig'
+  | 'betaald_voorschot'
+  | 'akkoord_niet_betaald'
+  | 'nog_niet_akkoord'
+  | 'terugbetaald';
+
+export interface ClearParticipantStatusInfo {
+  key: ClearParticipantStatusKey;
+  label: string;
+  badgeClass: string;
+  mollieSubNote?: string | null;
+}
+
+/**
+ * Geeft één overduidelijke hoofdstatus terug voor in het Admin Dashboard:
+ * - "Betaald volledig"
+ * - "Betaald voorschot"
+ * - "Akkoord maar niet betaald"
+ * - "Nog niet akkoord"
+ */
+export function getClearParticipantStatus(
+  item: Pick<Inschrijving, 'reis_bevestigd' | 'bevestiging_voorwaarden_akkoord'>,
+  betaald: number,
+  totaal: number,
+  rawStatus?: BetalingStatus | string | null
+): ClearParticipantStatusInfo {
+  if (rawStatus === 'Terugbetaald' && betaald <= 0) {
+    return {
+      key: 'terugbetaald',
+      label: 'Terugbetaald',
+      badgeClass: 'bg-purple-100 text-purple-900 border border-purple-300',
+    };
+  }
+
+  if ((betaald > 0 && betaald >= totaal - 0.01) || rawStatus === 'Volledig betaald') {
+    return {
+      key: 'betaald_volledig',
+      label: 'Betaald volledig',
+      badgeClass: 'bg-emerald-600 text-white border border-emerald-700',
+    };
+  }
+
+  if (betaald > 0 || rawStatus === 'Voorschot betaald' || rawStatus === 'Gedeeltelijk terugbetaald') {
+    return {
+      key: 'betaald_voorschot',
+      label: 'Betaald voorschot',
+      badgeClass: 'bg-green-100 text-green-900 border border-green-400',
+      mollieSubNote:
+        rawStatus === 'Gedeeltelijk terugbetaald' ? 'Gedeeltelijk terugbetaald' : null,
+    };
+  }
+
+  if (item.reis_bevestigd || item.bevestiging_voorwaarden_akkoord) {
+    const mollieSubNote =
+      rawStatus === 'Betaling verlopen'
+        ? 'Mollie sessie verlopen'
+        : rawStatus === 'Betaling geannuleerd'
+          ? 'Mollie betaling afgebroken'
+          : rawStatus === 'Betaling mislukt'
+            ? 'Mollie betaling mislukt'
+            : rawStatus === 'Betaling in verwerking'
+              ? 'Betaling in verwerking'
+              : null;
+
+    return {
+      key: 'akkoord_niet_betaald',
+      label: 'Akkoord maar niet betaald',
+      badgeClass: 'bg-purple-100 text-purple-900 border border-purple-300',
+      mollieSubNote,
+    };
+  }
+
+  return {
+    key: 'nog_niet_akkoord',
+    label: 'Nog niet akkoord',
+    badgeClass: 'bg-amber-50 text-amber-900 border border-amber-300',
+    mollieSubNote:
+      rawStatus === 'Betaaltermijn verstreken' ? 'Bevestigingstermijn verstreken' : null,
+  };
+}
+
 export function getBetalingStatusColor(status?: BetalingStatus | string | null): string {
   switch (status) {
     case 'Volledig betaald':
