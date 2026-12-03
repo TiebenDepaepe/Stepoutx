@@ -37,7 +37,7 @@ export interface CalendarDay {
 const rawTripData = [
   { date: '1 - 6 februari', disabled: true, full: true },
   { date: '29 maart - 3 april', disabled: false, full: false },
-  { date: '5 - 10 april', disabled: true, full: true },
+  { date: '5 - 10 april', disabled: false, full: false },
   { date: '2 - 7 mei', disabled: false, full: false },
   // Zomer 2027: telkens zondag t/m vrijdag
   { date: '20 - 25 juni', disabled: false, full: false },
