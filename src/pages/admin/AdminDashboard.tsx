@@ -103,29 +103,38 @@ export default function AdminDashboard() {
     return names.size;
   })();
 
-  const handleAssignmentChange = useCallback((ids: string[], toegewezenReis: string | null) => {
-    const idSet = new Set(ids);
-    setInschrijvingen((prev) =>
-      prev.map((item) =>
-        idSet.has(item.id)
-          ? {
-              ...item,
-              toegewezen_reis: toegewezenReis,
-              ...(toegewezenReis ? { wachtrij_reis: null } : {}),
-            }
-          : item
-      )
-    );
-    setSelectedInschrijving((prev) =>
-      prev && idSet.has(prev.id)
-        ? {
-            ...prev,
-            toegewezen_reis: toegewezenReis,
-            ...(toegewezenReis ? { wachtrij_reis: null } : {}),
-          }
-        : prev
-    );
-  }, []);
+  const handleAssignmentChange = useCallback(
+    (
+      ids: string[],
+      toegewezenReis: string | null,
+      updatedRows?: Array<{
+        id: string;
+        uiterste_bevestigingsdatum?: string | null;
+        betaling_status?: string | null;
+      }>
+    ) => {
+      const idSet = new Set(ids);
+      const updatedMap = new Map((updatedRows || []).map((row) => [row.id, row]));
+      const applyUpdate = <T extends Inschrijving>(item: T): T => {
+        if (!idSet.has(item.id)) return item;
+        const dbRow = updatedMap.get(item.id);
+        return {
+          ...item,
+          toegewezen_reis: toegewezenReis,
+          ...(toegewezenReis ? { wachtrij_reis: null } : {}),
+          ...(dbRow
+            ? {
+                uiterste_bevestigingsdatum: dbRow.uiterste_bevestigingsdatum ?? item.uiterste_bevestigingsdatum,
+                betaling_status: dbRow.betaling_status ?? item.betaling_status,
+              }
+            : {}),
+        };
+      };
+      setInschrijvingen((prev) => prev.map(applyUpdate));
+      setSelectedInschrijving((prev) => (prev ? applyUpdate(prev) : prev));
+    },
+    []
+  );
 
   const handleWaitlistChange = useCallback((ids: string[], wachtrijReis: string | null) => {
     const idSet = new Set(ids);

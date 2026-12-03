@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Inschrijving } from '@/types/inschrijving';
 import {
   updateInschrijvingenToegewezenReis,
+  type AssignedRowDeadlineUpdate,
   updateInschrijvingenWachtrijReis,
   updateInschrijvingenBeoordelingKleur,
   updateInschrijvingenNotitiesBulk,
@@ -50,7 +51,11 @@ import {
 interface ReizenIndelingProps {
   inschrijvingen: Inschrijving[];
   onOpenDetail: (inschrijving: Inschrijving) => void;
-  onAssignmentChange: (ids: string[], toegewezenReis: string | null) => void;
+  onAssignmentChange: (
+    ids: string[],
+    toegewezenReis: string | null,
+    updatedRows?: AssignedRowDeadlineUpdate[]
+  ) => void;
   onWaitlistChange: (ids: string[], wachtrijReis: string | null) => void;
   onColorChange: (ids: string[], kleur: 'groen' | 'oranje' | 'rood' | null) => void;
   onNotesChange: (ids: string[], notities: string) => void;
@@ -814,7 +819,10 @@ export function ReizenIndeling({
       setBegeleiderDrafts((prev) => ({ ...prev, [finalTripKey]: '' }));
     }
 
-    const { success, error } = await updateInschrijvingenToegewezenReis(idsToAssign, finalTripKey);
+    const { success, error, updatedRows } = await updateInschrijvingenToegewezenReis(
+      idsToAssign,
+      finalTripKey
+    );
     setSavingWeek(null);
 
     if (!success) {
@@ -825,7 +833,7 @@ export function ReizenIndeling({
     }
 
     clearSelectedKeysAcrossAllWeeks(selectedKeys);
-    onAssignmentChange(idsToAssign, finalTripKey);
+    onAssignmentChange(idsToAssign, finalTripKey, updatedRows);
   };
 
   const handleMovePersonToTrip = async (person: DeduplicatedPerson, targetTripKey: string) => {
@@ -833,7 +841,10 @@ export function ReizenIndeling({
     setRemovingPersonKey(key);
     setErrorMsg(null);
 
-    const { success, error } = await updateInschrijvingenToegewezenReis(person.allIds, targetTripKey);
+    const { success, error, updatedRows } = await updateInschrijvingenToegewezenReis(
+      person.allIds,
+      targetTripKey
+    );
     setRemovingPersonKey(null);
 
     if (!success) {
@@ -843,7 +854,7 @@ export function ReizenIndeling({
       return;
     }
 
-    onAssignmentChange(person.allIds, targetTripKey);
+    onAssignmentChange(person.allIds, targetTripKey, updatedRows);
   };
 
   const handleAddToWaitlist = async (week: string) => {
@@ -882,7 +893,10 @@ export function ReizenIndeling({
     setRemovingPersonKey(key);
     setErrorMsg(null);
 
-    const { success, error } = await updateInschrijvingenToegewezenReis(person.allIds, week);
+    const { success, error, updatedRows } = await updateInschrijvingenToegewezenReis(
+      person.allIds,
+      week
+    );
     setRemovingPersonKey(null);
 
     if (!success) {
@@ -892,7 +906,7 @@ export function ReizenIndeling({
       return;
     }
 
-    onAssignmentChange(person.allIds, week);
+    onAssignmentChange(person.allIds, week, updatedRows);
   };
 
   const handleUnassignPerson = async (person: DeduplicatedPerson) => {

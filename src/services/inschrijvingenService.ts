@@ -184,16 +184,27 @@ export async function updateInschrijvingNotitiesForIds(
   return { success: true, error: null };
 }
 
+export interface AssignedRowDeadlineUpdate {
+  id: string;
+  uiterste_bevestigingsdatum?: string | null;
+  betaling_status?: string | null;
+}
+
 /**
  * Assign one or more inschrijvingen to a trip week (or pass null to unassign).
  * Preserves the original beschikbaarheid array.
+ * DB trigger automatically sets uiterste_bevestigingsdatum (+24h) for newly assigned unconfirmed participants.
  */
 export async function updateInschrijvingenToegewezenReis(
   ids: string[],
   toegewezen_reis: string | null
-): Promise<{ success: boolean; error: Error | null }> {
+): Promise<{
+  success: boolean;
+  error: Error | null;
+  updatedRows?: AssignedRowDeadlineUpdate[];
+}> {
   if (ids.length === 0) {
-    return { success: true, error: null };
+    return { success: true, error: null, updatedRows: [] };
   }
 
   // Wanneer iemand definitief in een reis wordt geplaatst, haal diegene uit een eventuele wachtrij
@@ -201,17 +212,22 @@ export async function updateInschrijvingenToegewezenReis(
     ? { toegewezen_reis, wachtrij_reis: null }
     : { toegewezen_reis: null };
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(TABLE_NAME)
     .update(updatePayload)
-    .in('id', ids);
+    .in('id', ids)
+    .select('id, uiterste_bevestigingsdatum, betaling_status');
 
   if (error) {
     console.error('Error updating toegewezen_reis:', error);
     return { success: false, error: new Error(error.message) };
   }
 
-  return { success: true, error: null };
+  return {
+    success: true,
+    error: null,
+    updatedRows: (data as AssignedRowDeadlineUpdate[]) || [],
+  };
 }
 
 /**
