@@ -299,8 +299,8 @@ export function AdminBetalingen({
       const normName = normalizePersonName(p.primary.naam);
       return modeBetalingen.filter(
         (tx) =>
-          tx.toegewezen_reis === p.toegewezenReis &&
-          (idSet.has(tx.inschrijving_id) ||
+          idSet.has(tx.inschrijving_id) ||
+          (tx.toegewezen_reis === p.toegewezenReis &&
             normalizePersonName(tx.deelnemer_naam) === normName)
       );
     },

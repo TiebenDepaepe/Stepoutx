@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
         .from('betalingen')
         .select('*')
         .eq('mollie_mode', mode)
-        .eq('toegewezen_reis', toegewezenReis)
+        .or(`inschrijving_id.eq.${inschrijving.id},toegewezen_reis.eq."${toegewezenReis.replace(/"/g, '\\"')}"`)
         .order('created_at', { ascending: false }),
     ]);
 
