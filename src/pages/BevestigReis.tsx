@@ -45,8 +45,6 @@ import {
 
 const VOORWAARDEN_PDF_PATH = '/algemene-voorwaarden-stepout.pdf';
 const VOORWAARDEN_VERSIE = 'v2026.11 – Algemene Voorwaarden StepOut! Expedition BV';
-const DEFAULT_CONFIRM_DEADLINE_ISO = '2026-12-03T21:00:00+01:00';
-const PAYMENT_DEADLINE_ISO = '2026-12-05T20:00:00+01:00';
 const IDENTITY_SESSION_KEY = 'plottwist_bevestiging_identity_v2';
 
 function formatEuro(amount: number): string {
@@ -92,14 +90,6 @@ export default function BevestigReis() {
   const [returnTx, setReturnTx] = useState<MolliePaymentStatusResult['transaction'] | null>(null);
   const [returnCheckError, setReturnCheckError] = useState<string | null>(null);
   const [pollCount, setPollCount] = useState(0);
-
-  // Live countdown klok
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Vraag actieve Mollie-modus (test of live) op bij de server
   useEffect(() => {
@@ -282,93 +272,6 @@ export default function BevestigReis() {
     return { totaal, betaald, openstaand, status, betaaldatum, mollieId };
   }, [participant, activeMode]);
 
-  // Live aftelklok tot bevestigingsdeadline
-  const countdownInfo = useMemo(() => {
-    const deadlineIso = participant?.uiterste_bevestigingsdatum || DEFAULT_CONFIRM_DEADLINE_ISO;
-    const deadlineDate = new Date(deadlineIso);
-
-    const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const rawDiffMs = deadlineDate.getTime() - nowMs;
-    if (rawDiffMs <= 0) {
-      return {
-        expired: true,
-        days: 0,
-        hours: 0,
-        totalHours: 0,
-        minutes: 0,
-        seconds: 0,
-        formattedDeadline,
-      };
-    }
-
-    const totalSeconds = Math.floor(rawDiffMs / 1000);
-    const days = Math.floor(totalSeconds / (60 * 60 * 24));
-    const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / 3600);
-    const totalHours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    return {
-      expired: false,
-      days,
-      hours,
-      totalHours,
-      minutes,
-      seconds,
-      formattedDeadline,
-    };
-  }, [participant?.uiterste_bevestigingsdatum, nowMs]);
-
-  // Live aftelklok voor de betaling (per deelnemer of expeditie ingesteld in de database)
-  const paymentCountdownInfo = useMemo(() => {
-    const deadlineIso = participant?.uiterste_betaaldatum || PAYMENT_DEADLINE_ISO;
-    const deadlineDate = new Date(deadlineIso);
-    const formattedDeadline = deadlineDate.toLocaleDateString('nl-BE', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const rawDiffMs = deadlineDate.getTime() - nowMs;
-    if (rawDiffMs <= 0) {
-      return {
-        expired: true,
-        days: 0,
-        hours: 0,
-        totalHours: 0,
-        minutes: 0,
-        seconds: 0,
-        formattedDeadline,
-      };
-    }
-
-    const totalSeconds = Math.floor(rawDiffMs / 1000);
-    const days = Math.floor(totalSeconds / (60 * 60 * 24));
-    const hours = Math.floor((totalSeconds % (60 * 60 * 24)) / 3600);
-    const totalHours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    return {
-      expired: false,
-      days,
-      hours,
-      totalHours,
-      minutes,
-      seconds,
-      formattedDeadline,
-    };
-  }, [participant?.uiterste_betaaldatum, nowMs]);
-
   const isFullyPaid =
     effectivePaymentSummary.openstaand <= 0.005 && effectivePaymentSummary.betaald > 0;
   const isDepositOrPartiallyPaid =
@@ -391,12 +294,6 @@ export default function BevestigReis() {
         'Betaling verlopen',
         'Terugbetaald',
       ].includes(effectivePaymentSummary.status));
-
-  const isExpired =
-    !isAnyAmountPaid &&
-    !isCancelled &&
-    !isConfirmedAwaitingPayment &&
-    (countdownInfo.expired || effectivePaymentSummary.status === 'Betaaltermijn verstreken');
 
   // Stap 1 verzenden: Bevestig reis of Annuleer reis
   const handleSubmitDecision = async () => {
@@ -1062,72 +959,11 @@ export default function BevestigReis() {
             </div>
           )}
 
-          {/* SCHERM C: BEVESTIGINGSTERMIJN VERSTREKEN */}
-          {!isCheckingReturnStatus && participant && isExpired && (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border-2 border-amber-300 space-y-6 text-center animate-fadeIn">
-              <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
-                <Clock className="w-8 h-8" />
-              </div>
-
-              <div className="space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold uppercase tracking-wider">
-                  Termijn verstreken
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-display font-bold text-charcoal">
-                  Bevestigingstermijn verstreken
-                </h1>
-                <p className="text-base sm:text-lg text-charcoal/80 max-w-xl mx-auto leading-relaxed font-medium">
-                  Jouw bevestigingstermijn is helaas verstreken. Neem contact op met PlotTwist om te bekijken of jouw plaats nog beschikbaar is.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-gray-50 border border-charcoal/10 max-w-md mx-auto text-sm text-charcoal/75 space-y-1">
-                <p>
-                  <strong>Deelnemer:</strong> {participant.naam}
-                </p>
-                <p>
-                  <strong>Toegewezen expeditie:</strong> {expeditieLabel}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-                <a
-                  href="mailto:daria@stepoutx.com"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-charcoal text-white font-display font-bold text-sm hover:bg-charcoal/90 transition-all"
-                >
-                  Contacteer PlotTwist via e-mail
-                </a>
-                <a
-                  href="https://www.instagram.com/step_out_x"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-lavender text-purple-accent font-display font-bold text-sm hover:bg-lavender/80 transition-all"
-                >
-                  Stuur een DM op Instagram
-                </a>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setParticipant(null);
-                    setSearchParams({}, { replace: true });
-                  }}
-                  className="text-xs sm:text-sm text-charcoal/55 hover:text-charcoal underline"
-                >
-                  Terug naar naam invullen
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* SCHERM 1: BEVESTIGEN OF ANNULEREN BINNEN DEADLINE */}
+          {/* SCHERM 1: BEVESTIGEN OF ANNULEREN */}
           {!isCheckingReturnStatus &&
             participant &&
             !isAnyAmountPaid &&
             !isCancelled &&
-            !isExpired &&
             !isConfirmedAwaitingPayment && (
               <div className="space-y-6 animate-fadeIn">
                 <div className="bg-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-soft border border-charcoal/10 space-y-6">
@@ -1155,7 +991,7 @@ export default function BevestigReis() {
                       YES! JIJ BENT GESELECTEERD!
                     </h1>
                     <p className="text-base sm:text-lg text-charcoal/80 leading-relaxed">
-                      Het avontuur kan bijna beginnen! Bevestig hieronder jouw deelname vóór de deadline (nog zonder meteen te moeten betalen).
+                      Het avontuur kan bijna beginnen! Bevestig hieronder jouw deelname (nog zonder meteen te moeten betalen).
                     </p>
                   </div>
 
@@ -1186,52 +1022,6 @@ export default function BevestigReis() {
                       <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
                         {formatEuro(effectivePaymentSummary.totaal)} incl. btw
                       </p>
-                    </div>
-                  </div>
-
-                  {/* Live aftelklok */}
-                  <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start sm:items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                        <Clock className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
-                          {countdownInfo.days > 0
-                            ? `(Je hebt nog ${countdownInfo.days} ${countdownInfo.days === 1 ? 'dag' : 'dagen'} en ${countdownInfo.hours} uur om jouw deelname te bevestigen.)`
-                            : `(Je hebt nog ${countdownInfo.totalHours} uur en ${countdownInfo.minutes} minuten om jouw deelname te bevestigen.)`}
-                        </p>
-                        <p className="text-xs text-amber-900/75 mt-0.5">
-                          Deadline bevestiging: {countdownInfo.formattedDeadline}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(countdownInfo.totalHours).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          uur
-                        </span>
-                      </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(countdownInfo.minutes).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          min
-                        </span>
-                      </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[58px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(countdownInfo.seconds).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          sec
-                        </span>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -1350,7 +1140,7 @@ export default function BevestigReis() {
 
                         {showPrijsInfo && (
                           <div className="mt-3 ml-8 p-3 rounded-xl bg-white border border-purple-accent/20 text-xs sm:text-sm text-charcoal/85 font-medium animate-fadeIn">
-                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen (uiterlijk voor {paymentCountdownInfo.formattedDeadline}) en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
+                            Je kan kiezen om nu het voorschot van {formatEuro(depositAmount)} te betalen en het resterende bedrag van {formatEuro(remainingAfterDeposit)} uiterlijk {remainingTermText} voor vertrek ({remainingDueDateText}), of meteen het volledige bedrag van {formatEuro(effectivePaymentSummary.totaal)}.
                           </div>
                         )}
                       </div>
@@ -1542,79 +1332,14 @@ export default function BevestigReis() {
                     </p>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
-                    <p className="text-xs uppercase tracking-wider text-amber-900/75 font-semibold flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      Betalen uiterlijk voor
+                  <div className="p-4 rounded-2xl bg-gray-50 border border-charcoal/10">
+                    <p className="text-xs uppercase tracking-wider text-charcoal/60 font-semibold">
+                      Totale prijs incl. btw
                     </p>
-                    <p className="text-base sm:text-lg font-display font-bold text-amber-950 mt-1">
-                      {paymentCountdownInfo.formattedDeadline}
+                    <p className="text-base sm:text-lg font-display font-bold text-charcoal mt-1">
+                      {formatEuro(effectivePaymentSummary.totaal)} incl. btw
                     </p>
                   </div>
-                </div>
-
-                {/* Live aftelklok voor de betaling (opgehaald uit de database per deelnemer/expeditie) */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start sm:items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                      <Clock className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm sm:text-base font-display font-bold text-amber-950 italic">
-                        {paymentCountdownInfo.expired
-                          ? `(De betaaldeadline van ${paymentCountdownInfo.formattedDeadline} is verstreken.)`
-                          : paymentCountdownInfo.days > 0
-                            ? `(Je hebt nog ${paymentCountdownInfo.days} ${paymentCountdownInfo.days === 1 ? 'dag' : 'dagen'}, ${paymentCountdownInfo.hours} uur en ${paymentCountdownInfo.minutes} min om jouw betaling af te ronden.)`
-                            : `(Je hebt nog ${paymentCountdownInfo.totalHours} uur en ${paymentCountdownInfo.minutes} minuten om jouw betaling af te ronden.)`}
-                      </p>
-                      <p className="text-xs text-amber-900/75 mt-0.5">
-                        Deadline betaling: {paymentCountdownInfo.formattedDeadline}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!paymentCountdownInfo.expired && (
-                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                      {paymentCountdownInfo.days > 0 && (
-                        <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
-                          <span className="block text-base font-display font-bold text-charcoal leading-none">
-                            {String(paymentCountdownInfo.days).padStart(2, '0')}
-                          </span>
-                          <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                            {paymentCountdownInfo.days === 1 ? 'dag' : 'dgn'}
-                          </span>
-                        </div>
-                      )}
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(
-                            paymentCountdownInfo.days > 0
-                              ? paymentCountdownInfo.hours
-                              : paymentCountdownInfo.totalHours
-                          ).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          uur
-                        </span>
-                      </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(paymentCountdownInfo.minutes).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          min
-                        </span>
-                      </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-center min-w-[54px]">
-                        <span className="block text-base font-display font-bold text-charcoal leading-none">
-                          {String(paymentCountdownInfo.seconds).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-charcoal/60 font-semibold">
-                          sec
-                        </span>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
